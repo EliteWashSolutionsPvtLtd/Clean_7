@@ -7,25 +7,20 @@ import { loginUrl } from "@/lib/authRedirect";
 import { bookingPath } from "@/app/lib/booking";
 
 /**
- * "Book now" handler: logged in → booking page, otherwise → login page
- * (which sends the user back to the booking page after login).
- * `ready` is false until the saved login has been read from localStorage.
+ * "Book now" handler: services and booking pages are public, so everyone goes
+ * straight to the booking page. Login is asked only at checkout.
  */
 export function useBookNow() {
   const router = useRouter();
-  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
-  const hydrated = useAppSelector((s) => s.auth.hydrated);
 
   const bookNow = useCallback(
     (categorySlug: string) => {
-      if (!hydrated) return;
-      const target = bookingPath(categorySlug);
-      router.push(isAuthenticated ? target : loginUrl(target));
+      router.push(bookingPath(categorySlug));
     },
-    [hydrated, isAuthenticated, router],
+    [router],
   );
 
-  return { bookNow, ready: hydrated };
+  return { bookNow, ready: true };
 }
 
 /**

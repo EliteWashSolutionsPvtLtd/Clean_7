@@ -681,6 +681,7 @@ import {
   useCancelOrderMutation,
   useCreateReviewMutation,
   useGetOrderByIdQuery,
+  useGetReviewByOrderQuery,
   useInitiateOrderPaymentMutation,
   useVerifyOrderPaymentMutation,
   type Order,
@@ -807,8 +808,13 @@ export default function OrderDetailPage({
     order.status !== "CANCELLED" &&
     order.paymentMethod === "RAZORPAY" &&
     (order.paymentStatus === "PENDING" || order.paymentStatus === "FAILED");
-  const canReview =
-    order && (order.status === "COMPLETED" || order.status === "DELIVERED") && !order.review;
+  const isDone = !!order && (order.status === "COMPLETED" || order.status === "DELIVERED");
+  // GET /reviews/order/{orderId} - the review already given for this order (if any)
+  const { data: reviewRes, isLoading: reviewLoading } = useGetReviewByOrderQuery(orderId, {
+    skip: !allowed || !isDone,
+  });
+  const myReview = reviewRes?.data;
+  const canReview = isDone && !order.review && !myReview && !reviewLoading;
 
   async function retryPayment() {
     if (!order) return;
@@ -1252,6 +1258,27 @@ export default function OrderDetailPage({
                 ))}
               </div>
             </section>
+          )}
+
+          {isDone && myReview && (
+            <section className={card}>
+              <h3 className="mb-2 font-semibold">Your review</h3>
+              <div className="mb-2 flex gap-1" aria-label={`${myReview.rating} out of 5 stars`}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <span key={n} className={`text-[22px] ${n <= myReview.rating ? "text-[var(--gold)]" : "text-[var(--ink)]/20"}`}>★</span>
+                ))}
+              </div>
+              {myReview.description && (
+                <p className="text-[15px] leading-[1.6] text-[var(--ink-soft)]">{myReview.description}</p>
+              )}
+            </section>
+          )}
+
+          {isDone && reviewLoading && !order.review && (
+            <div className={`${card} space-y-3`} aria-hidden>
+              <div className="h-5 w-32 rounded-lg bg-[var(--ink)]/10" />
+              <div className="h-4 w-48 rounded-lg bg-[var(--ink)]/10" />
+            </div>
           )}
 
           {canReview && (

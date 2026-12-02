@@ -334,7 +334,7 @@ import { useState } from "react";
 import ClampedText from "@/app/components/booking/ClampedText";
 import { toast } from "sonner";
 import { useAppSelector } from "@/redux/hooks";
-import { addToCart } from "@/app/lib/cart";
+import { useCartActions } from "@/app/lib/cart";
 import { useServiceabilityGate } from "@/app/hooks/useServiceabilityGate";
 import {
   CHECKOUT_PATH,
@@ -366,6 +366,7 @@ export default function PricingServiceSelect({
   const router = useRouter();
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const gate = useServiceabilityGate({ useBrowserLocation: true });
+  const { addToCart } = useCartActions();
 
   const [serviceSlug, setServiceSlug] = useState<string | null>(null);
   const [optionKey, setOptionKey] = useState<string | null>(null);
@@ -401,9 +402,9 @@ export default function PricingServiceSelect({
     );
 
   /** One booking per service: choosing again replaces the previous option. */
-  const saveToCart = () => {
-    if (!option) return;
-    addToCart({
+  const saveToCart = async (): Promise<boolean> => {
+    if (!option) return false;
+    return addToCart({
       mode: "replace",
       category: categorySlug,
       categoryName: service.category?.name,
@@ -432,15 +433,14 @@ export default function PricingServiceSelect({
     });
   };
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (!option) return;
-    saveToCart();
-    toast.success("Added to cart");
+    if (await saveToCart()) toast.success("Added to cart");
   };
 
-  const handleBook = () => {
+  const handleBook = async () => {
     if (!option) return;
-    saveToCart();
+    if (!(await saveToCart())) return;
     if (!isAuthenticated) {
       onGuestContinue();
       return;

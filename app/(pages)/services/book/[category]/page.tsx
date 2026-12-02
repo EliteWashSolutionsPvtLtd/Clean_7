@@ -90,7 +90,6 @@ import { ArrowLeft } from "lucide-react";
 import BookingShell from "@/app/components/booking/BookingShell";
 import { PageSkeleton } from "@/app/components/booking/BookingSkeleton";
 import { useServiceCategories } from "@/app/hooks/useServiceCategories";
-import { useRequireAuth } from "@/app/hooks/useBookingAuth";
 import { isListBooking } from "@/app/lib/booking";
 import { useGetServicesQuery } from "@/redux/api/catalogApi";
 import ItemListBooking from "./ItemListBooking";
@@ -102,13 +101,12 @@ export default function BookCategoryPage({
   params: Promise<{ category: string }>;
 }) {
   const { category: slug } = use(params);
-  const { allowed } = useRequireAuth();
   const { categories, isLoading: catsLoading } = useServiceCategories();
   const {
     data,
     isLoading: servicesLoading,
     isError,
-  } = useGetServicesQuery(undefined, { skip: !allowed });
+  } = useGetServicesQuery();
 
   const category = categories.find((c) => c.slug === slug);
 
@@ -121,7 +119,7 @@ export default function BookCategoryPage({
   }, [data, isError, slug]);
 
   const variant = isListBooking(slug) ? "list" : "cards";
-  const loading = !allowed || catsLoading || servicesLoading;
+  const loading = catsLoading || servicesLoading;
 
   return (
     <BookingShell>

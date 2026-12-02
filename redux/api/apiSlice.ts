@@ -99,7 +99,15 @@ import { loadAuth } from "@/lib/authStorage";
 import { logout, type AuthState } from "@/redux/slices/authSlice";
 
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: BASE_URL,
+  // In the browser during development, go through the Next.js proxy (/backend → API)
+  // so the guest-cart cookie is FIRST-PARTY (a cross-site cookie from localhost to
+  // api.clean7.in is blocked, which made every request create a new empty cart).
+  baseUrl:
+    typeof window !== "undefined" &&
+    (process.env.NODE_ENV === "development" ||
+      process.env.NEXT_PUBLIC_API_PROXY === "true")
+      ? "/backend"
+      : BASE_URL,
   credentials: "include",
   // Every request carries the token (state first, localStorage as fallback
   // for requests fired before the session is hydrated)
@@ -178,6 +186,8 @@ export const apiSlice = createApi({
     "Assignment",
     "Pickup",
     "DeliveryTrip",
+    "Review",
+    "Cart",
   ],
   endpoints: () => ({}),
 });

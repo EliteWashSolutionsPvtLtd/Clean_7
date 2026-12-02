@@ -327,6 +327,8 @@ export interface EmailOtpBody extends EmailBody {
 }
 export interface PhoneBody {
   phone: string;
+  /** e.g. "PASSWORD_RESET" (forgot-password / change-password OTPs) */
+  purpose?: "PASSWORD_RESET";
 }
 export interface PhoneOtpBody extends PhoneBody {
   otp: string;
@@ -347,21 +349,21 @@ export const authApi = apiSlice.injectEndpoints({
     // ---------- Public: login ----------
     login: builder.mutation<ApiResponse<AuthData>, LoginBody>({
       query: (body) => ({ url: ENDPOINTS.LOGIN, method: "POST", body }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
     googleLogin: builder.mutation<ApiResponse<AuthData>, GoogleLoginBody>({
       query: (body) => ({ url: ENDPOINTS.GOOGLE_LOGIN, method: "POST", body }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
     phoneLogin: builder.mutation<ApiResponse<AuthData>, PhoneLoginBody>({
       query: (body) => ({ url: ENDPOINTS.PHONE_LOGIN, method: "POST", body }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
 
     // ---------- Public: register ----------
     register: builder.mutation<ApiResponse<AuthData>, RegisterBody>({
       query: (body) => ({ url: ENDPOINTS.REGISTER, method: "POST", body }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
     googleRegister: builder.mutation<ApiResponse<AuthData>, GoogleRegisterBody>(
       {
@@ -370,7 +372,7 @@ export const authApi = apiSlice.injectEndpoints({
           method: "POST",
           body,
         }),
-        invalidatesTags: ["User"],
+        invalidatesTags: ["User", "Cart"],
       },
     ),
     phoneRegister: builder.mutation<ApiResponse<AuthData>, PhoneRegisterBody>({
@@ -379,7 +381,7 @@ export const authApi = apiSlice.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
 
     // ---------- Public: OTP ----------
@@ -432,7 +434,7 @@ export const authApi = apiSlice.injectEndpoints({
     }),
     logout: builder.mutation<ApiResponse, void>({
       query: () => ({ url: ENDPOINTS.LOGOUT, method: "POST" }),
-      invalidatesTags: ["User"],
+      invalidatesTags: ["User", "Cart"],
     }),
     deleteAccount: builder.mutation<ApiResponse, DeleteAccountBody>({
       query: (body) => ({

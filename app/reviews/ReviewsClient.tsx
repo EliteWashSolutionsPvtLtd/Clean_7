@@ -1,66 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Navbar from "../components/layout/Navbar";
 import Footer from "../components/sections/Footer";
 import { ScrollReveal } from "../components/ui/ScrollReveal";
-import { Loader2 } from "lucide-react";
+import { useGetReviewsQuery } from "@/redux/api/orderApi";
 
-export default function ReviewsClient() {
-  const [reviews, setReviews] = useState<any[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
+const LIMIT = 12;
 
-  const fetchReviews = async (pageNum: number) => {
-    setLoading(true);
-    try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://api.clean7.in";
-      const res = await fetch(`${apiUrl}/reviews?page=${pageNum}&limit=12`);
-      const json = await res.json();
-      if (json.success && json.data && Array.isArray(json.data.reviews)) {
-        const fetchedReviews = json.data.reviews;
-        if (fetchedReviews.length < 12) {
-          setHasMore(false);
-        }
-        setReviews((prev) => (pageNum === 1 ? fetchedReviews : [...prev, ...fetchedReviews]));
-      }
-    } catch (err) {
-      console.error("Failed to fetch reviews:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+function ReviewCardSkeleton() {
+  return (
+    <div
+      className="bg-[var(--card)] rounded-[24px] p-[32px] sm:p-[40px] border border-[var(--line)] h-full"
+      aria-hidden
+    >
+      <div className="h-5 w-28 rounded-lg bg-[var(--ink)]/10 mb-4" />
+      <div className="space-y-2 mb-[32px]">
+        <div className="h-4 w-full rounded-lg bg-[var(--ink)]/10" />
+        <div className="h-4 w-11/12 rounded-lg bg-[var(--ink)]/10" />
+        <div className="h-4 w-2/3 rounded-lg bg-[var(--ink)]/10" />
+      </div>
+      <div className="pt-[24px] border-t border-[var(--line)] flex items-center gap-[16px]">
+        <div className="w-[48px] h-[48px] rounded-full bg-[var(--ink)]/10" />
+        <div className="space-y-2">
+          <div className="h-4 w-32 rounded-lg bg-[var(--ink)]/10" />
+          <div className="h-3 w-20 rounded-lg bg-[var(--ink)]/10" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
-  useEffect(() => {
-    fetchReviews(1);
-  }, []);
-
-  const loadMore = () => {
-    const nextPage = page + 1;
-    setPage(nextPage);
-    fetchReviews(nextPage);
-  };
+/** One page of reviews. The last page shows "Load More" while pages come back full. */
+function ReviewsPageBlock({
+  page,
+  isLast,
+  onMore,
+}: {
+  page: number;
+  isLast: boolean;
+  onMore: () => void;
+}) {
+  const { data, isLoading, isFetching } = useGetReviewsQuery({ page, limit: LIMIT });
+  const reviews = data?.reviews ?? [];
+  const hasMore = data?.totalPages
+    ? page < data.totalPages
+    : reviews.length >= LIMIT;
 
   return (
     <>
-      <Navbar />
-      <main className="pt-[120px] pb-[100px] px-[24px] md:px-[48px] bg-[var(--ground)] min-h-screen">
-        <div className="max-w-[1400px] mx-auto">
-          <div className="text-center mb-[64px]">
-            <h1
-              className="text-[40px] md:text-[56px] lg:text-[72px] text-[var(--ink)] mb-[24px] leading-[1.05]"
-              style={{ fontFamily: "var(--font-fraunces)" }}
-            >
-              Customer Reviews
-            </h1>
-            <p className="text-[var(--ink-soft)] text-[18px] leading-[1.7] max-w-[600px] mx-auto">
-              See what our customers are saying about their Clean7 experience.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px]">
-            {reviews.map((r, idx) => {
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] ${page > 1 ? "mt-[24px]" : ""}`}
+      >
+        {isLoading
+          ? Array.from({ length: 6 }).map((_, i) => <ReviewCardSkeleton key={i} />)
+          : reviews.map((r, idx) => {
               const name = r.order?.customer?.fullName || "Verified Customer";
               const avatar = name
                 .split(" ")
@@ -105,43 +99,72 @@ export default function ReviewsClient() {
                         >
                           {name}
                         </h4>
-                        <p className="text-[13px] text-[var(--ink-soft)]">
-                          {new Date(r.createdAt).toLocaleDateString("en-IN", {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </p>
+                        {r.createdAt && (
+                          <p className="text-[13px] text-[var(--ink-soft)]">
+                            {new Date(r.createdAt).toLocaleDateString("en-IN", {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
                 </ScrollReveal>
               );
             })}
+      </div>
+
+      {!isLoading && page === 1 && reviews.length === 0 && (
+        <div className="text-center py-20 text-[var(--ink-soft)] text-lg">
+          No reviews available yet.
+        </div>
+      )}
+
+      {isLast && !isLoading && hasMore && (
+        <div className="flex justify-center mt-16">
+          <button
+            onClick={onMore}
+            disabled={isFetching}
+            className="bg-[var(--gold)] text-[var(--card)] px-[32px] py-[16px] rounded-[16px] font-bold text-[16px] hover:opacity-90 transition-opacity disabled:opacity-60"
+          >
+            Load More
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function ReviewsClient() {
+  const [pages, setPages] = useState(1);
+
+  return (
+    <>
+      <Navbar />
+      <main className="pt-[120px] pb-[100px] px-[24px] md:px-[48px] bg-[var(--ground)] min-h-screen">
+        <div className="max-w-[1400px] mx-auto">
+          <div className="text-center mb-[64px]">
+            <h1
+              className="text-[40px] md:text-[56px] lg:text-[72px] text-[var(--ink)] mb-[24px] leading-[1.05]"
+              style={{ fontFamily: "var(--font-fraunces)" }}
+            >
+              Customer Reviews
+            </h1>
+            <p className="text-[var(--ink-soft)] text-[18px] leading-[1.7] max-w-[600px] mx-auto">
+              See what our customers are saying about their Clean7 experience.
+            </p>
           </div>
 
-          {loading && (
-            <div className="flex justify-center mt-12">
-              <Loader2 className="w-8 h-8 animate-spin text-[var(--gold)]" />
-            </div>
-          )}
-
-          {!loading && hasMore && reviews.length > 0 && (
-            <div className="flex justify-center mt-16">
-              <button
-                onClick={loadMore}
-                className="bg-[var(--gold)] text-[var(--card)] px-[32px] py-[16px] rounded-[16px] font-bold text-[16px] hover:opacity-90 transition-opacity"
-              >
-                Load More
-              </button>
-            </div>
-          )}
-
-          {!loading && reviews.length === 0 && (
-            <div className="text-center py-20 text-[var(--ink-soft)] text-lg">
-              No reviews available yet.
-            </div>
-          )}
+          {Array.from({ length: pages }).map((_, i) => (
+            <ReviewsPageBlock
+              key={i + 1}
+              page={i + 1}
+              isLast={i + 1 === pages}
+              onMore={() => setPages((n) => n + 1)}
+            />
+          ))}
         </div>
       </main>
       <Footer />

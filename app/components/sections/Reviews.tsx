@@ -3,76 +3,25 @@
 import { ScrollReveal } from "../ui/ScrollReveal";
 
 
-const reviews = [
-  {
-    quote:
-      "Super impressed with the quality and how everything was folded. My clothes have never smelled this good!",
-    name: "Ananya P.",
-    location: "Bengaluru, KA",
-    avatar: "AP",
-  },
-  {
-    quote:
-      "Pickup was on time, clothes were perfectly pressed, and the whole experience felt so easy. Will definitely be back.",
-    name: "Rohan S.",
-    location: "Mumbai, MH",
-    avatar: "RS",
-  },
-  {
-    quote:
-      "Finally found a laundry service that actually cares. Attention to detail is next level.",
-    name: "Meera T.",
-    location: "Pune, MH",
-    avatar: "MT",
-  },
-  {
-    quote:
-      "Love the hand-finished touch. You can really tell the difference in how they handle clothes.",
-    name: "Arjun N.",
-    location: "Delhi, DL",
-    avatar: "AN",
-  },
-  {
-    quote:
-      "So convenient and hassle-free. Scheduling pickup took 30 seconds and everything else was perfect.",
-    name: "Ishita K.",
-    location: "Hyderabad, TG",
-    avatar: "IK",
-  },
-  {
-    quote:
-      "Great service, friendly team, and clothes returned looking brand new.",
-    name: "Vikram D.",
-    location: "Chennai, TN",
-    avatar: "VD",
-  },
-];
-
 import { useEffect, useState, useRef } from "react";
+import { useGetReviewsQuery, type Review } from "@/redux/api/orderApi";
+
+type DisplayReview = {
+  quote: string;
+  name: string;
+  location: string;
+  avatar: string;
+};
+
 export default function Reviews() {
-  const [realReviews, setRealReviews] = useState<any[]>([]);
-  const [activeIndex, setActiveIndex] = useState(1);
+  const { data: reviewsData } = useGetReviewsQuery({ limit: 6 });
+  const realReviews: Review[] = reviewsData?.reviews ?? [];
+  const [activeIndex, setActiveIndex] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  useEffect(() => {
-    const fetchReviews = async () => {
-      try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://api.clean7.in";
-        const res = await fetch(`${apiUrl}/reviews?limit=6`);
-        const json = await res.json();
-        if (json.success && json.data) {
-          setRealReviews(json.data);
-        }
-      } catch (err) {
-        console.error("Failed to fetch reviews:", err);
-      }
-    };
-    fetchReviews();
-  }, []);
-
-  const displayReviews = realReviews.length >= 6
-    ? realReviews.slice(0, 6).map(r => {
+  // Only real reviews from the API are shown (no static fallback).
+  const displayReviews: DisplayReview[] = realReviews.slice(0, 6).map((r: Review): DisplayReview => {
       const name = r.order?.customer?.fullName || "Verified Customer";
       const avatar = name.split(" ").map((n: string) => n[0]).join("").substring(0, 2).toUpperCase();
       return {
@@ -81,8 +30,7 @@ export default function Reviews() {
         location: "India",
         avatar: avatar,
       };
-    })
-    : reviews;
+  });
 
   useEffect(() => {
     const track = trackRef.current;
@@ -120,6 +68,7 @@ export default function Reviews() {
     };
   }, [displayReviews.length]);
 
+  const hasReviews = displayReviews.length > 0;
 
   return (
     <section
@@ -156,6 +105,11 @@ export default function Reviews() {
         </div>
 
         {/* Testimonials Grid */}
+        {!hasReviews ? (
+          <p className="text-center text-[var(--ink-soft)] text-[17px] py-[40px]">
+            No reviews yet.
+          </p>
+        ) : (
         <div className="relative overflow-hidden py-[20px] max-w-[1000px] mx-auto">
            <div
              ref={trackRef}
@@ -228,8 +182,10 @@ export default function Reviews() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Footer Thanks */}
+        {hasReviews && (
         <ScrollReveal delay={0}>
           <div className="mt-[80px] flex flex-col sm:flex-row items-center justify-center gap-[12px] sm:gap-[16px] text-center">
             <svg
@@ -264,6 +220,7 @@ export default function Reviews() {
             </a>
           </div>
         </ScrollReveal>
+        )}
       </div>
     </section>
   );

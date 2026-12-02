@@ -176,8 +176,7 @@ export default function CartButton() {
   const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
 
   const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
-  // only for logged-in users
-  const visible = isAuthenticated && count >= 1 && !HIDE_ON.some(under);
+  const visible = count >= 1 && !HIDE_ON.some(under);
   const liftOwnBar = visible && OWN_BAR_ON.some(under);
 
   // let the page's own sticky bar (if any) sit above the cart bar

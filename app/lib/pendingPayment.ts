@@ -60,6 +60,8 @@ export type PendingPayment = {
   confirmKey: string;
   /** true → several bookings paid together (POST /orders/bulk/razorpay/*) */
   bulk?: boolean;
+  /** true → created by /cart/checkout/razorpay/initiate (confirm via /cart/checkout/razorpay/confirm) */
+  cart?: boolean;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   razorpaySignature?: string;

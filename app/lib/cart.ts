@@ -1,242 +1,52 @@
-// "use client";
-
-// import { useSyncExternalStore } from "react";
-// import type { BookingLine } from "@/app/lib/booking";
-
-// /**
-//  * Multi-service cart, saved in localStorage so it survives closing the tab /
-//  * redirects / next visit. One CartGroup = one booking (one service), so a cart
-//  * can hold Dry Cleaning + House Help + Car Wash … together.
-//  *
-//  *   laundry / dry-clean  → one group per category, serviceId = null (mixed items)
-//  *   house help / car wash / solar → one group per service (serviceId set)
-//  */
-// export type CartGroup = {
-//   /** `serviceId` or `mixed:<category>` */
-//   key: string;
-//   category: string;
-//   categoryName?: string;
-//   service?: string;
-//   serviceId: string | null;
-//   serviceName: string;
-//   serviceMode?: string | null;
-//   /** Branch that serves the customer (same as the app's cart item branchId) */
-//   branchId?: string | null;
-//   lines: BookingLine[];
-// };
-
-// export type AddToCartInput = Omit<CartGroup, "key"> & {
-//   /**
-//    * "merge"   (default) add quantities to what is already in the cart
-//    * "replace" the service holds ONE option → replace this group's lines
-//    */
-//   mode?: "merge" | "replace";
-// };
-
-// type CartState = { groups: CartGroup[] };
-
-// const KEY = "clean7_cart_v1";
-// const EMPTY: CartState = { groups: [] };
-
-// /* ---------- store ---------- */
-
-// let state: CartState = EMPTY;
-// let loaded = false;
-// const listeners = new Set<() => void>();
-
-// function load() {
-//   if (loaded || typeof window === "undefined") return;
-//   loaded = true;
-//   try {
-//     const raw = localStorage.getItem(KEY);
-//     const parsed = raw ? (JSON.parse(raw) as CartState) : null;
-//     if (parsed && Array.isArray(parsed.groups)) state = parsed;
-//   } catch {
-//     /* ignore corrupt data */
-//   }
-// }
-
-// function commit(next: CartState) {
-//   state = next.groups.length ? next : EMPTY;
-//   try {
-//     if (state.groups.length) localStorage.setItem(KEY, JSON.stringify(state));
-//     else localStorage.removeItem(KEY);
-//   } catch {
-//     /* storage full / blocked: the cart still works for this tab */
-//   }
-//   listeners.forEach((l) => l());
-// }
-
-// function subscribe(cb: () => void) {
-//   load();
-//   listeners.add(cb);
-//   // another tab changed the cart
-//   const onStorage = (e: StorageEvent) => {
-//     if (e.key !== KEY) return;
-//     try {
-//       const parsed = e.newValue ? (JSON.parse(e.newValue) as CartState) : EMPTY;
-//       state = parsed && Array.isArray(parsed.groups) ? parsed : EMPTY;
-//     } catch {
-//       state = EMPTY;
-//     }
-//     cb();
-//   };
-//   window.addEventListener("storage", onStorage);
-//   return () => {
-//     listeners.delete(cb);
-//     window.removeEventListener("storage", onStorage);
-//   };
-// }
-
-// const getSnapshot = () => {
-//   load();
-//   return state;
-// };
-// const getServerSnapshot = () => EMPTY;
-
-// /* ---------- helpers ---------- */
-
-// export const groupKeyOf = (g: {
-//   serviceId: string | null;
-//   category: string;
-// }) => g.serviceId ?? `mixed:${g.category}`;
-
-// const lineKey = (l: BookingLine) => `${l.kind ?? "item"}:${l.id}`;
-// const clampQty = (l: BookingLine, q: number) =>
-//   Math.max(0, Math.min(q, l.maxQty ?? 99));
-
-// export const groupTotal = (g: CartGroup) =>
-//   g.lines.reduce((s, l) => s + l.price * l.qty, 0);
-// export const cartTotal = (s: CartState) =>
-//   s.groups.reduce((sum, g) => sum + groupTotal(g), 0);
-// /** Number of items (add-ons are not counted) – used for the cart badge. */
-// export const cartCount = (s: CartState) =>
-//   s.groups.reduce(
-//     (n, g) =>
-//       n + g.lines.filter((l) => l.kind !== "addOn").reduce((a, l) => a + l.qty, 0),
-//     0,
-//   );
-
-// /* ---------- branch (same idea as the app's cart item branchId) ---------- */
-
-// const BRANCH_KEY = "clean7_cart_branch_v1";
-
-// /** Branch found by the last serviceability check (null if none yet). */
-// export function getCartBranch(): string | undefined {
-//   try {
-//     return (typeof window !== "undefined" && localStorage.getItem(BRANCH_KEY)) || undefined;
-//   } catch {
-//     return undefined;
-//   }
-// }
-
-// /** Remembers the serving branch and stamps it on the cart's bookings. */
-// export function setCartBranch(branchId?: string | null) {
-//   if (!branchId) return;
-//   try {
-//     localStorage.setItem(BRANCH_KEY, branchId);
-//   } catch {
-//     /* ignore */
-//   }
-//   load();
-//   if (state.groups.some((g) => g.branchId !== branchId)) {
-//     commit({ groups: state.groups.map((g) => ({ ...g, branchId })) });
-//   }
-// }
-
-// /* ---------- actions ---------- */
-
-// export function addToCart(input: AddToCartInput) {
-//   load();
-//   const { mode = "merge", ...rest } = input;
-//   const key = groupKeyOf(rest);
-//   const incoming = rest.lines.filter((l) => l.qty > 0);
-//   if (incoming.length === 0) return;
-
-//   const groups = state.groups.map((g) => ({ ...g, lines: [...g.lines] }));
-//   const existing = groups.find((g) => g.key === key);
-
-//   if (!existing) {
-//     groups.push({
-//       ...rest,
-//       branchId: rest.branchId ?? getCartBranch() ?? null,
-//       key,
-//       lines: incoming.map((l) => ({ ...l })),
-//     });
-//   } else if (mode === "replace") {
-//     existing.lines = incoming.map((l) => ({ ...l }));
-//     existing.serviceName = rest.serviceName;
-//   } else {
-//     for (const l of incoming) {
-//       const hit = existing.lines.find((x) => lineKey(x) === lineKey(l));
-//       if (hit) hit.qty = clampQty(hit, hit.qty + l.qty);
-//       else existing.lines.push({ ...l });
-//     }
-//   }
-//   commit({ groups });
-// }
-
-// export function setLineQty(
-//   groupKey: string,
-//   line: Pick<BookingLine, "id" | "kind">,
-//   qty: number,
-// ) {
-//   load();
-//   const k = `${line.kind ?? "item"}:${line.id}`;
-//   const groups = state.groups
-//     .map((g) =>
-//       g.key !== groupKey
-//         ? g
-//         : {
-//             ...g,
-//             lines: g.lines
-//               .map((l) => (lineKey(l) === k ? { ...l, qty: clampQty(l, qty) } : l))
-//               .filter((l) => l.qty > 0),
-//           },
-//     )
-//     // a group without any real item is dropped (add-ons alone can't be booked)
-//     .filter((g) => g.lines.some((l) => l.kind !== "addOn"));
-//   commit({ groups });
-// }
-
-// export function removeGroup(groupKey: string) {
-//   load();
-//   commit({ groups: state.groups.filter((g) => g.key !== groupKey) });
-// }
-
-// export function clearCart() {
-//   load();
-//   commit(EMPTY);
-// }
-
-// /* ---------- hook ---------- */
-
-// export function useCart() {
-//   const s = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-//   return {
-//     groups: s.groups,
-//     count: cartCount(s),
-//     total: cartTotal(s),
-//     isEmpty: s.groups.length === 0,
-//   };
-// }
-
-
 "use client";
 
-import { useSyncExternalStore } from "react";
-import type { BookingLine } from "@/app/lib/booking";
-
 /**
- * Multi-service cart, saved in localStorage so it survives closing the tab /
- * redirects / next visit. One CartGroup = one booking (one service), so a cart
- * can hold Dry Cleaning + House Help + Car Wash … together.
+ * Cart = SERVER cart (Persistent Cart Module).
  *
- *   laundry / dry-clean  → one group per category, serviceId = null (mixed items)
- *   house help / car wash / solar → one group per service (serviceId set)
+ *  - Logged out: the backend keeps a guest cart in the HttpOnly cookie
+ *    `clean7_guest_cart` (sent automatically: credentials "include").
+ *  - Logged in:  the cart belongs to the user; on login the backend merges the
+ *    guest cart (authApi invalidates the "Cart" tag so GET /cart refetches).
+ *  - Prices / taxes / totals ALWAYS come from the server. Nothing is calculated
+ *    here except display sums used as a fallback.
+ *
+ * The UI still talks in "groups" and "lines" (one group per service, laundry
+ * items bundled per category). Those are just a VIEW built from GET /cart.
+ *
+ *   useCart()         → read the cart (groups, count, total, flags)
+ *   useCartActions()  → add / change quantity / remove / clear (async)
  */
+
+import { useCallback, useMemo } from "react";
+import type { BookingLine } from "@/app/lib/booking";
+import {
+  useAddCartItemMutation,
+  useClearCartMutation,
+  useGetCartQuery,
+  useRemoveCartItemMutation,
+  useUpdateCartItemMutation,
+  type CartLine,
+  type CartSummary,
+} from "@/redux/api/cartApi";
+
+/* ---------- types ---------- */
+
+export type CartViewLine = BookingLine & {
+  /** server cart line id (use for PATCH / DELETE) */
+  cartItemId: string;
+  /** add-on lines only */
+  addOnId?: string;
+  /** FIXED services (home cleaning, pest control, car wash): quantity is locked to 1 */
+  fixed?: boolean;
+  minQty?: number;
+  unavailable?: boolean;
+  unavailableReason?: string | null;
+  priceChanged?: boolean;
+  previousUnitPrice?: number | null;
+};
+
 export type CartGroup = {
-  /** `serviceId` or `mixed:<category>` */
+  /** `svc:<serviceId>` or `mixed:<category>` */
   key: string;
   category: string;
   categoryName?: string;
@@ -244,120 +54,28 @@ export type CartGroup = {
   serviceId: string | null;
   serviceName: string;
   serviceMode?: string | null;
-  /** Branch that serves the customer (same as the app's cart item branchId) */
+  /** Branch that serves the customer */
   branchId?: string | null;
+  lines: CartViewLine[];
+};
+
+export type AddToCartInput = Omit<CartGroup, "key" | "lines"> & {
+  /**
+   * "merge"   (default) add to what is already in the cart (server merges
+   *           identical configurations)
+   * "replace" the service holds ONE option → first remove this service's
+   *           existing lines, then add
+   */
+  mode?: "merge" | "replace";
+  /** item lines (kind "item") and add-on lines (kind "addOn") */
   lines: BookingLine[];
 };
 
-export type AddToCartInput = Omit<CartGroup, "key"> & {
-  /**
-   * "merge"   (default) add quantities to what is already in the cart
-   * "replace" the service holds ONE option → replace this group's lines
-   */
-  mode?: "merge" | "replace";
-};
-
-type CartState = { groups: CartGroup[] };
-
-const LEGACY_KEY = "clean7_cart_v1"; // old shared cart (one for every user) - removed
-const KEY_PREFIX = "clean7_cart_v2:";
-const EMPTY: CartState = { groups: [] };
-
-/* ---------- store ---------- */
-
-let state: CartState = EMPTY;
-let loaded = false;
-// The cart belongs to the logged-in user. Until we know who that is
-// (auth not hydrated yet) the cart stays empty and nothing is written.
-let owner: string | null = null; // null = nobody logged in / unknown
-let ownerKnown = false;
-const storageKey = () => (owner ? KEY_PREFIX + owner : null);
-const listeners = new Set<() => void>();
-
-function load() {
-  if (loaded || typeof window === "undefined" || !ownerKnown) return;
-  loaded = true;
-  const key = storageKey();
-  if (!key) return; // logged out → empty cart
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? (JSON.parse(raw) as CartState) : null;
-    if (parsed && Array.isArray(parsed.groups)) state = parsed;
-  } catch {
-    /* ignore corrupt data */
-  }
-}
-
-function commit(next: CartState) {
-  state = next.groups.length ? next : EMPTY;
-  const key = storageKey();
-  try {
-    if (!key) {
-      /* nobody logged in: keep nothing on disk */
-    } else if (state.groups.length) localStorage.setItem(key, JSON.stringify(state));
-    else localStorage.removeItem(key);
-  } catch {
-    /* storage full / blocked: the cart still works for this tab */
-  }
-  listeners.forEach((l) => l());
-}
-
-function subscribe(cb: () => void) {
-  load();
-  listeners.add(cb);
-  // another tab changed the cart
-  const onStorage = (e: StorageEvent) => {
-    if (!e.key || e.key !== storageKey()) return;
-    try {
-      const parsed = e.newValue ? (JSON.parse(e.newValue) as CartState) : EMPTY;
-      state = parsed && Array.isArray(parsed.groups) ? parsed : EMPTY;
-    } catch {
-      state = EMPTY;
-    }
-    cb();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(cb);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-const getSnapshot = () => {
-  load();
-  return state;
-};
-const getServerSnapshot = () => EMPTY;
-
-/* ---------- helpers ---------- */
-
-export const groupKeyOf = (g: {
-  serviceId: string | null;
-  category: string;
-}) => g.serviceId ?? `mixed:${g.category}`;
-
-const lineKey = (l: BookingLine) => `${l.kind ?? "item"}:${l.id}`;
-const clampQty = (l: BookingLine, q: number) =>
-  // Math.max(0, Math.min(q, l.maxQty ?? 99));
-Math.max(0, Math.min(q, l.maxQty && l.maxQty > 0 ? l.maxQty : 99));
-
-export const groupTotal = (g: CartGroup) =>
-  g.lines.reduce((s, l) => s + l.price * l.qty, 0);
-export const cartTotal = (s: CartState) =>
-  s.groups.reduce((sum, g) => sum + groupTotal(g), 0);
-/** Number of items (add-ons are not counted) – used for the cart badge. */
-export const cartCount = (s: CartState) =>
-  s.groups.reduce(
-    (n, g) =>
-      n + g.lines.filter((l) => l.kind !== "addOn").reduce((a, l) => a + l.qty, 0),
-    0,
-  );
-
-/* ---------- branch (same idea as the app's cart item branchId) ---------- */
+/* ---------- branch (remembered from the serviceability check) ---------- */
 
 const BRANCH_KEY = "clean7_cart_branch_v1";
 
-/** Branch found by the last serviceability check (null if none yet). */
+/** Branch found by the last serviceability check (undefined if none yet). */
 export function getCartBranch(): string | undefined {
   try {
     return (typeof window !== "undefined" && localStorage.getItem(BRANCH_KEY)) || undefined;
@@ -366,7 +84,7 @@ export function getCartBranch(): string | undefined {
   }
 }
 
-/** Remembers the serving branch and stamps it on the cart's bookings. */
+/** Remembers the serving branch; it is sent with the next item added. */
 export function setCartBranch(branchId?: string | null) {
   if (!branchId) return;
   try {
@@ -374,105 +92,251 @@ export function setCartBranch(branchId?: string | null) {
   } catch {
     /* ignore */
   }
-  load();
-  if (state.groups.some((g) => g.branchId !== branchId)) {
-    commit({ groups: state.groups.map((g) => ({ ...g, branchId })) });
-  }
 }
 
-/* ---------- actions ---------- */
+/* ---------- server cart → groups (view) ---------- */
 
-export function addToCart(input: AddToCartInput) {
-  load();
-  const { mode = "merge", ...rest } = input;
-  const key = groupKeyOf(rest);
-  const incoming = rest.lines.filter((l) => l.qty > 0);
-  if (incoming.length === 0) return;
+const categoryOf = (l: CartLine) => {
+  const c = l.service?.category;
+  if (!c) return { slug: "", name: "" };
+  if (typeof c === "string") return { slug: c, name: c };
+  return { slug: c.slug ?? c.name ?? "", name: c.name ?? c.slug ?? "" };
+};
 
-  const groups = state.groups.map((g) => ({ ...g, lines: [...g.lines] }));
-  const existing = groups.find((g) => g.key === key);
+const serviceIdOf = (l: CartLine) => l.service?.id ?? l.serviceId ?? null;
+const variantIdOf = (l: CartLine) => l.itemId ?? l.item?.id ?? l.id;
 
-  if (!existing) {
-    groups.push({
-      ...rest,
-      branchId: rest.branchId ?? getCartBranch() ?? null,
-      key,
-      lines: incoming.map((l) => ({ ...l })),
+const isFixed = (l: CartLine) => l.item?.pricingType === "FIXED";
+
+export function buildGroups(items: CartLine[]): CartGroup[] {
+  const map = new Map<string, CartGroup>();
+  for (const l of items) {
+    const cat = categoryOf(l);
+    const fixed = isFixed(l);
+    const sid = serviceIdOf(l);
+    const key = fixed
+      ? `svc:${sid ?? l.service?.name ?? l.id}`
+      : `mixed:${cat.slug || l.service?.serviceMode || "items"}`;
+
+    let g = map.get(key);
+    if (!g) {
+      g = {
+        key,
+        category: cat.slug,
+        categoryName: cat.name || undefined,
+        service: l.service?.slug,
+        serviceId: fixed ? sid : null,
+        serviceName: fixed ? (l.service?.name ?? cat.name) : (cat.name || l.service?.name || "Items"),
+        serviceMode: l.service?.serviceMode ?? null,
+        branchId: l.bookingDetails?.branchId ?? null,
+        lines: [],
+      };
+      map.set(key, g);
+    }
+    g.branchId = g.branchId || l.bookingDetails?.branchId || null;
+
+    g.lines.push({
+      id: l.id,
+      cartItemId: l.id,
+      name: l.item?.name ?? l.service?.name ?? "Item",
+      serviceName: l.service?.name,
+      serviceId: sid ?? undefined,
+      price: l.unitPrice,
+      qty: l.quantity,
+      kind: "item",
+      maxQty: l.item?.maxQty ?? null,
+      minQty: l.item?.minQty,
+      fixed,
+      unavailable: l.isAvailable === false,
+      unavailableReason: l.unavailableReason ?? null,
+      priceChanged: l.priceChanged === true,
+      previousUnitPrice: l.previousUnitPrice ?? null,
     });
-  } else if (mode === "replace") {
-    existing.lines = incoming.map((l) => ({ ...l }));
-    existing.serviceName = rest.serviceName;
-  } else {
-    for (const l of incoming) {
-      const hit = existing.lines.find((x) => lineKey(x) === lineKey(l));
-      if (hit) hit.qty = clampQty(hit, hit.qty + l.qty);
-      else existing.lines.push({ ...l });
+
+    for (const a of l.addOns ?? []) {
+      const addOnId = a.addOnId ?? a.id;
+      if (!addOnId) continue;
+      const qty = a.quantity ?? 1;
+      g.lines.push({
+        id: `${l.id}::${addOnId}`,
+        cartItemId: l.id,
+        addOnId,
+        name: a.name ?? "Add-on",
+        serviceName: l.service?.name,
+        price: a.unitPrice ?? (qty > 0 && a.lineTotal != null ? a.lineTotal / qty : 0),
+        qty,
+        kind: "addOn",
+      });
     }
   }
-  commit({ groups });
+  return [...map.values()];
 }
 
-export function setLineQty(
-  groupKey: string,
-  line: Pick<BookingLine, "id" | "kind">,
-  qty: number,
-) {
-  load();
-  const k = `${line.kind ?? "item"}:${line.id}`;
-  const groups = state.groups
-    .map((g) =>
-      g.key !== groupKey
-        ? g
-        : {
-            ...g,
-            lines: g.lines
-              .map((l) => (lineKey(l) === k ? { ...l, qty: clampQty(l, qty) } : l))
-              .filter((l) => l.qty > 0),
-          },
-    )
-    // a group without any real item is dropped (add-ons alone can't be booked)
-    .filter((g) => g.lines.some((l) => l.kind !== "addOn"));
-  commit({ groups });
-}
+/** Sum of a group's lines (display only; the server total is the truth). */
+export const groupTotal = (g: CartGroup) =>
+  g.lines.reduce((s, l) => s + l.price * l.qty, 0);
 
-export function removeGroup(groupKey: string) {
-  load();
-  commit({ groups: state.groups.filter((g) => g.key !== groupKey) });
-}
+/* ---------- read hook ---------- */
 
-/**
- * Call whenever the logged-in user changes (login, logout, switch account).
- * Loads THAT user's cart; a logged-out visitor gets an empty cart.
- */
-export function setCartOwner(userId: string | null) {
-  if (typeof window === "undefined") return;
-  if (ownerKnown && owner === userId) return;
-  ownerKnown = true;
-  owner = userId;
-  state = EMPTY;
-  loaded = false;
-  try {
-    localStorage.removeItem(LEGACY_KEY); // old cart shared by all users
-  } catch {
-    /* ignore */
-  }
-  load();
-  listeners.forEach((l) => l());
-}
-
-export function clearCart() {
-  load();
-  commit(EMPTY);
-}
-
-/* ---------- hook ---------- */
+const EMPTY_ITEMS: CartLine[] = [];
 
 export function useCart() {
-  const s = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { data, isLoading, isFetching, isError, refetch } = useGetCartQuery();
+  const cart = data?.data;
+  const items = cart?.items ?? EMPTY_ITEMS;
+  const summary: CartSummary | undefined = cart?.summary;
+
+  const groups = useMemo(() => buildGroups(items), [items]);
+
+  const itemsTotal = groups.reduce((s, g) => s + groupTotal(g), 0);
+  // server numbers first; fallback to the sum of the lines
+  const total = summary
+    ? Number(summary.subtotalAmount ?? 0) + Number(summary.addOnTotalAmount ?? 0)
+    : itemsTotal;
+  const count =
+    summary?.totalQuantity ??
+    groups.reduce(
+      (n, g) => n + g.lines.filter((l) => l.kind !== "addOn").reduce((a, l) => a + l.qty, 0),
+      0,
+    );
+
   return {
-    groups: s.groups,
-    count: cartCount(s),
-    total: cartTotal(s),
-    isEmpty: s.groups.length === 0,
+    groups,
+    items,
+    summary,
+    count,
+    total,
+    isEmpty: groups.length === 0,
+    /** first load only (no cached cart yet) */
+    isLoading,
+    isFetching,
+    isError,
+    refetch,
+    /** server flag: false when something is unavailable / not checkout-ready */
+    canCheckout: summary ? summary.canCheckout !== false : !groups.length ? false : true,
+    unavailableCount: summary?.unavailableItemCount ?? 0,
+    priceChangedCount: summary?.priceChangedCount ?? 0,
+    hasPendingPayment: cart?.hasPendingPayment === true,
   };
 }
+
+/* ---------- write hook ---------- */
+
+export function useCartActions() {
+  const { items, groups } = useCart();
+  const [addItem, { isLoading: adding }] = useAddCartItemMutation();
+  const [updateItem, { isLoading: updating }] = useUpdateCartItemMutation();
+  const [removeItem, { isLoading: removing }] = useRemoveCartItemMutation();
+  const [clear, { isLoading: clearing }] = useClearCartMutation();
+
+  /**
+   * Adds the lines to the server cart. Resolves true on success, false if the
+   * server refused (the shared base query already showed the reason toast).
+   * Never sends prices.
+   */
+  const addToCart = useCallback(
+    async (input: AddToCartInput): Promise<boolean> => {
+      const { mode = "merge", lines } = input;
+      const itemLines = lines.filter((l) => l.qty > 0 && (l.kind ?? "item") === "item");
+      if (itemLines.length === 0) return false;
+      const addOns = lines
+        .filter((l) => l.qty > 0 && l.kind === "addOn")
+        .map((l) => ({ addOnId: l.id, quantity: l.qty }));
+      const branchId = input.branchId ?? getCartBranch();
+
+      try {
+        // one option per service: drop what this service already has in the cart
+        if (mode === "replace" && input.serviceId) {
+          const old = items.filter((l) => serviceIdOf(l) === input.serviceId);
+          for (const l of old) await removeItem(l.id).unwrap();
+        }
+        // sequential on purpose (the server merges identical lines)
+        for (let i = 0; i < itemLines.length; i++) {
+          const l = itemLines[i];
+          await addItem({
+            itemId: String(l.id),
+            quantity: l.qty,
+            addOns: i === 0 && addOns.length ? addOns : undefined,
+            ...(branchId ? { branchId } : {}),
+          }).unwrap();
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [items, addItem, removeItem],
+  );
+
+  /** Change a line's quantity (0 removes it). Add-on lines: 0 removes the add-on. */
+  const setLineQty = useCallback(
+    async (_groupKey: string, line: CartViewLine, qty: number): Promise<boolean> => {
+      try {
+        if (line.kind === "addOn") {
+          const parent = items.find((i) => i.id === line.cartItemId);
+          const rest = (parent?.addOns ?? [])
+            .map((a) => ({
+              addOnId: (a.addOnId ?? a.id) as string,
+              quantity: a.quantity ?? 1,
+            }))
+            .filter((a) => a.addOnId && a.addOnId !== line.addOnId);
+          if (qty > 0 && line.addOnId) rest.push({ addOnId: line.addOnId, quantity: qty });
+          await updateItem({ cartItemId: line.cartItemId, addOns: rest }).unwrap();
+          return true;
+        }
+        if (qty <= 0) {
+          await removeItem(line.cartItemId).unwrap();
+          return true;
+        }
+        if (line.fixed) return true; // FIXED services stay at 1
+        const max = line.maxQty && line.maxQty > 0 ? line.maxQty : 99;
+        await updateItem({
+          cartItemId: line.cartItemId,
+          quantity: Math.min(qty, max),
+        }).unwrap();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [items, updateItem, removeItem],
+  );
+
+  /** Remove every line of a group (one service / one laundry bundle). */
+  const removeGroup = useCallback(
+    async (groupKey: string): Promise<boolean> => {
+      const g = groups.find((x) => x.key === groupKey);
+      if (!g) return true;
+      const ids = [...new Set(g.lines.map((l) => l.cartItemId))];
+      try {
+        for (const id of ids) await removeItem(id).unwrap();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [groups, removeItem],
+  );
+
+  /** DELETE /cart */
+  const clearCart = useCallback(async (): Promise<boolean> => {
+    try {
+      await clear().unwrap();
+      return true;
+    } catch {
+      return false;
+    }
+  }, [clear]);
+
+  return {
+    addToCart,
+    setLineQty,
+    removeGroup,
+    clearCart,
+    /** any cart write in flight */
+    busy: adding || updating || removing || clearing,
+  };
+}
+
+/** Server variant id of a cart line (kept for callers that need it). */
+export { variantIdOf };

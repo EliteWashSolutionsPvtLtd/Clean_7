@@ -176,13 +176,13 @@
 //           </div>
 //           <div>
 //             <h4 className="text-xl font-semibold mb-2 font-serif">
-//               Don't see the right role?
+//               Don&apos;t see the right role?
 //             </h4>
 //             <p className="text-sm text-[var(--ink-soft)] mb-6">
-//               We're always looking for talented people. Share your profile with
-//               us and we'll reach out when a suitable opportunity comes up.
+//               We&apos;re always looking for talented people. Share your profile with
+//               us and we&apos;ll reach out when a suitable opportunity comes up.
 //             </p>
-//             <button className="inline-flex items-center justify-center rounded-full bg-[var(--gold)] hover:bg-[var(--gold-bright)] text-white px-6 py-2.5 font-semibold transition-colors text-sm">
+//             <button type="button" disabled aria-disabled="true" title="Coming soon" className="inline-flex items-center justify-center rounded-full bg-[var(--gold)] text-white px-6 py-2.5 font-semibold text-sm opacity-50 cursor-not-allowed">
 //               Send Your Resume
 //               <svg
 //                 className="ml-2 w-4 h-4"
@@ -358,12 +358,16 @@
 //                 </div>
 //               ) : (
 //                 <form onSubmit={handleSubmit} className="space-y-4">
+//                   <p className="text-xs text-[var(--ink-soft)]">
+//                     Fields marked <span className="text-red-500">*</span> are required.
+//                   </p>
 //                   <div className="space-y-1.5 flex flex-col">
 //                     <label
 //                       htmlFor="fullName"
 //                       className="text-sm font-medium text-[var(--foreground)]"
 //                     >
-//                       Full Name
+//                       Full Name{" "}
+//                       <span className="text-red-500" aria-hidden="true">*</span>
 //                     </label>
 //                     <input
 //                       className="rounded-xl border border-[var(--line)] bg-[var(--background)] text-[var(--foreground)] px-4 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-colors"
@@ -380,7 +384,8 @@
 //                       htmlFor="email"
 //                       className="text-sm font-medium text-[var(--foreground)]"
 //                     >
-//                       Email
+//                       Email{" "}
+//                       <span className="text-red-500" aria-hidden="true">*</span>
 //                     </label>
 //                     <input
 //                       className="rounded-xl border border-[var(--line)] bg-[var(--background)] text-[var(--foreground)] px-4 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-colors"
@@ -398,7 +403,8 @@
 //                       htmlFor="phone"
 //                       className="text-sm font-medium text-[var(--foreground)]"
 //                     >
-//                       Phone Number
+//                       Phone Number{" "}
+//                       <span className="text-red-500" aria-hidden="true">*</span>
 //                     </label>
 //                     <input
 //                       className="rounded-xl border border-[var(--line)] bg-[var(--background)] text-[var(--foreground)] px-4 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-colors"
@@ -416,7 +422,8 @@
 //                       htmlFor="experienceSummary"
 //                       className="text-sm font-medium text-[var(--foreground)]"
 //                     >
-//                       Experience Summary
+//                       Experience Summary{" "}
+//                       <span className="text-red-500" aria-hidden="true">*</span>
 //                     </label>
 //                     <textarea
 //                       ref={textareaRef}
@@ -435,7 +442,8 @@
 //                       htmlFor="resume"
 //                       className="text-sm font-medium text-[var(--foreground)]"
 //                     >
-//                       Resume (PDF, DOCX)
+//                       Resume (PDF, DOCX){" "}
+//                       <span className="text-red-500" aria-hidden="true">*</span>
 //                     </label>
 //                     <input
 //                       className="rounded-xl border border-[var(--line)] bg-[var(--background)] text-[var(--ink-soft)] px-4 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--gold)] focus:border-[var(--gold)] transition-colors file:mr-4 file:py-1.5 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[var(--line)] file:text-[var(--foreground)] hover:file:bg-opacity-80"
@@ -473,7 +481,6 @@
 //     </PageSectionsAnimation>
 //   );
 // }
-
 
 "use client";
 
@@ -792,7 +799,25 @@ export function CareersClient() {
       {selectedCareer && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-[var(--card)] border border-[var(--line)] rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-[modalSlideUp_0.2s_ease-out]">
-            <div className="p-6 border-b border-[var(--line)] shrink-0">
+            <div className="relative p-6 pr-14 border-b border-[var(--line)] shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedCareer(null)}
+                disabled={submitting}
+                aria-label="Close"
+                className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--line)] text-[var(--ink-soft)] hover:text-[var(--gold-bright)] hover:border-[var(--gold)] disabled:opacity-50 transition-colors"
+              >
+                <svg
+                  className="h-4 w-4"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
               <h3 className="text-xl font-bold font-serif text-[var(--foreground)]">
                 Apply for {selectedCareer.name}
               </h3>

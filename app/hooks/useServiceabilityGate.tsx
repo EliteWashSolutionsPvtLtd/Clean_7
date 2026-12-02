@@ -135,6 +135,7 @@ import {
   useLazyCheckServiceabilityQuery,
 } from "@/redux/api/catalogApi";
 import { setCartBranch } from "@/app/lib/cart";
+import { useAppSelector } from "@/redux/hooks";
 
 type Block =
   | { kind: "no-address" }
@@ -175,7 +176,9 @@ const addrText = (a: Address) =>
 export function useServiceabilityGate(
   { useBrowserLocation = false }: { useBrowserLocation?: boolean } = {},
 ) {
-  const { data: addrRes } = useGetAddressesQuery();
+  // addresses need a login - a guest must not fire this call (it would 401 and redirect to login)
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
+  const { data: addrRes } = useGetAddressesQuery(undefined, { skip: !isAuthenticated });
   const [checkArea] = useLazyCheckServiceabilityQuery();
   const [checking, setChecking] = useState(false);
   const [block, setBlock] = useState<Block | null>(null);

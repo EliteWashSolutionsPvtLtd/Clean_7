@@ -53,8 +53,26 @@ export const orderProofPath = (
 ) => `${orderPath(orderId)}/proof/${action}`;
 export const orderPickupPath = (orderId: string, action: "complete" | "fail") =>
   `${orderPath(orderId)}/pickup/${action}`;
+// Persistent cart (server-side). Guest cart = HttpOnly cookie `clean7_guest_cart`.
+export const CART_ENDPOINTS = {
+  CART: "/cart",
+  ITEMS: "/cart/items",
+  MERGE: "/cart/merge",
+  CHECKOUT_PREPARE: "/cart/checkout/prepare",
+  CHECKOUT_RAZORPAY_INITIATE: "/cart/checkout/razorpay/initiate",
+  CHECKOUT_RAZORPAY_CONFIRM: "/cart/checkout/razorpay/confirm",
+  CHECKOUT_COD: "/cart/checkout/cod",
+} as const;
+export const cartItemPath = (itemId: string) =>
+  `${CART_ENDPOINTS.ITEMS}/${itemId}`;
+
 export const orderReviewsPath = (orderId: string) =>
   `${orderPath(orderId)}/reviews`;
+// Public reviews
+export const reviewPath = (reviewId: string) =>
+  `${ENDPOINTS.REVIEWS}/${reviewId}`;
+export const reviewByOrderPath = (orderId: string) =>
+  `${ENDPOINTS.REVIEWS}/order/${orderId}`;
 export const voucherPurchasePath = (voucherId: string) =>
   `${ENDPOINTS.WALLET_VOUCHERS}/${voucherId}/purchase`;
 
@@ -131,6 +149,9 @@ export const ENDPOINTS = {
   CATALOG_CATEGORIES: "/catalog/categories",
   CATALOG_SERVICES: "/catalog/services",
   BRANCH_SERVICEABILITY: "/branches/serviceability",
+
+  // ---------- Reviews (public list / get) ----------
+  REVIEWS: "/reviews",
 
   // ---------- Orders, booking & payment (authenticated) ----------
   ORDERS: "/orders",

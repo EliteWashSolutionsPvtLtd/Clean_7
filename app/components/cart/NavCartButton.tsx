@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { useCart } from "@/app/lib/cart";
-import { useAppSelector } from "@/redux/hooks";
 
 /**
  * Round cart button for the navbar (same look as the theme toggle).
@@ -11,11 +10,6 @@ import { useAppSelector } from "@/redux/hooks";
  */
 export default function NavCartButton() {
   const { count } = useCart();
-  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
-
-  // only for logged-in users
-  if (!isAuthenticated) return null;
-
   return (
     <Link
       href="/cart"

@@ -60,7 +60,8 @@ export function ResendRow({
       Didn&apos;t receive the code?{" "}
       {seconds > 0 ? (
         <span className="font-medium text-[var(--ink)]">
-          Resend in 0:{String(seconds).padStart(2, "0")}
+          Resend in {Math.floor(seconds / 60)}:
+          {String(seconds % 60).padStart(2, "0")}
         </span>
       ) : (
         <button type="button" onClick={onResend} className={linkClass}>
@@ -72,7 +73,7 @@ export function ResendRow({
 }
 
 /** Resend countdown: `const [seconds, start] = useCountdown()` */
-export function useCountdown(): [number, () => void] {
+export function useCountdown(total: number = RESEND_SECONDS): [number, () => void] {
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => {
@@ -81,7 +82,7 @@ export function useCountdown(): [number, () => void] {
     return () => clearTimeout(t);
   }, [seconds]);
 
-  const start = useCallback(() => setSeconds(RESEND_SECONDS), []);
+  const start = useCallback(() => setSeconds(total), [total]);
   return [seconds, start];
 }
 

@@ -197,9 +197,9 @@ export default function LoginForm() {
             </label>
             <PasswordInput id="login-password" name="password" />
             <div className="mt-2 text-right">
-              <button type="button" className={`text-[14px] ${linkClass}`}>
+              <Link href="/forgot-password" className={`text-[14px] ${linkClass}`}>
                 Forgot password?
-              </button>
+              </Link>
             </div>
           </div>
 

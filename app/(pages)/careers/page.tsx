@@ -21,12 +21,12 @@
 //         <div className="container px-4 md:px-6 max-w-6xl mx-auto">
 //           {/* Hero Section */}
 //           <PageHeroAnimation variant="split">
-//             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center mb-24">
+//             <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-8 lg:gap-12 items-center mb-24">
 //               <div className="page-hero-left">
 //                 <h3 className="text-[var(--gold)] font-bold tracking-widest text-sm uppercase mb-4">
 //                   Careers at Clean7
 //                 </h3>
-//                 <h1 className="text-5xl md:text-6xl font-bold tracking-tight mb-6 leading-tight">
+//                 <h1 className="text-5xl md:text-4xl lg:text-6xl font-bold tracking-tight mb-6 leading-tight">
 //                   Build the future
 //                   <br />
 //                   of{" "}
@@ -35,8 +35,8 @@
 //                   </span>{" "}
 //                   with us.
 //                 </h1>
-//                 <p className="text-lg text-[var(--ink-soft)] mb-8 max-w-md">
-//                   We're more than a laundry and home care brand. We're a team of
+//                 <p className="text-lg md:text-base lg:text-lg text-[var(--ink-soft)] mb-8 max-w-md md:max-w-none lg:max-w-md">
+//                   We&apos;re more than a laundry and home care brand. We&apos;re a team of
 //                   problem solvers, innovators and doers who are passionate about
 //                   making everyday life easier for thousands of people.
 //                 </p>
@@ -60,7 +60,7 @@
 //                       />
 //                     </svg>
 //                   </a>
-//                   <button className="inline-flex items-center justify-center rounded-full border border-[var(--gold)] text-[var(--gold)] hover:bg-[var(--gold)] hover:text-black px-6 py-3 font-semibold transition-colors">
+//                   <button type="button" disabled aria-disabled="true" title="Coming soon" className="inline-flex items-center justify-center rounded-full border border-[var(--gold)] text-[var(--gold)] px-6 py-3 font-semibold opacity-50 cursor-not-allowed">
 //                     <svg
 //                       className="mr-2 w-5 h-5 fill-current"
 //                       viewBox="0 0 24 24"
@@ -71,7 +71,7 @@
 //                   </button>
 //                 </div>
 //               </div>
-//               <div className="page-hero-right relative h-[400px] lg:h-[500px] w-full rounded-3xl overflow-hidden shadow-2xl border border-[var(--line)]">
+//               <div className="page-hero-right relative h-[400px] md:h-[420px] lg:h-[500px] w-full rounded-3xl overflow-hidden shadow-2xl border border-[var(--line)]">
 //                 <Image
 //                   src="/images/careers-team.png"
 //                   alt="Team at Clean7"
@@ -157,7 +157,6 @@
 //   );
 // }
 
-
 import { Metadata } from "next";
 import { CareersClient } from "./careers-client";
 import Image from "next/image";
@@ -181,12 +180,12 @@ export default function CareersPage() {
         <div className="container px-4 md:px-6 max-w-6xl mx-auto">
           {/* Hero Section */}
           <PageHeroAnimation variant="split">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center mb-24">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-8 lg:gap-12 items-center mb-24">
               <div className="page-hero-left">
                 <h3 className="text-[var(--gold)] font-bold tracking-widest text-sm uppercase mb-4">
                   Careers at Clean7
                 </h3>
-                <h1 className="text-5xl md:text-6xl font-bold tracking-tight mb-6 leading-tight">
+                <h1 className="text-5xl md:text-4xl lg:text-6xl font-bold tracking-tight mb-6 leading-tight">
                   Build the future
                   <br />
                   of{" "}
@@ -195,7 +194,7 @@ export default function CareersPage() {
                   </span>{" "}
                   with us.
                 </h1>
-                <p className="text-lg text-[var(--ink-soft)] mb-8 max-w-md">
+                <p className="text-lg md:text-base lg:text-lg text-[var(--ink-soft)] mb-8 max-w-md md:max-w-none lg:max-w-md">
                   We&apos;re more than a laundry and home care brand. We&apos;re a team of
                   problem solvers, innovators and doers who are passionate about
                   making everyday life easier for thousands of people.
@@ -231,7 +230,7 @@ export default function CareersPage() {
                   </button>
                 </div>
               </div>
-              <div className="page-hero-right relative h-[400px] lg:h-[500px] w-full rounded-3xl overflow-hidden shadow-2xl border border-[var(--line)]">
+              <div className="page-hero-right relative h-[400px] md:h-[420px] lg:h-[500px] w-full rounded-3xl overflow-hidden shadow-2xl border border-[var(--line)]">
                 <Image
                   src="/images/careers-team.png"
                   alt="Team at Clean7"

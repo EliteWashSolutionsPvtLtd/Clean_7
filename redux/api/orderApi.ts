@@ -9,6 +9,8 @@ import {
   orderPaymentPath,
   orderProofPath,
   orderReviewsPath,
+  reviewPath,
+  reviewByOrderPath,
   voucherPurchasePath,
 } from "@/lib/constants";
 
@@ -135,6 +137,24 @@ export interface ConfirmVoucherPurchaseBody {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
+}
+
+export interface Review {
+  id: string;
+  orderId?: string;
+  /** 1 – 5 */
+  rating: number;
+  description?: string | null;
+  createdAt?: string;
+  order?: { customer?: { fullName?: string | null } | null } | null;
+}
+export interface GetReviewsArgs {
+  page?: number;
+  limit?: number;
+}
+export interface GetReviewsResponse extends ApiResponse {
+  reviews?: Review[];
+  totalPages?: number;
 }
 
 export interface CreateReviewArgs {
@@ -681,14 +701,43 @@ export const orderApi = apiSlice.injectEndpoints({
     }),
 
     // ---------- Reviews ----------
-    // POST /orders/{orderId}/reviews  (rating 1–5, description optional)
+    // 1.1  GET /reviews?page=&limit=   (public, paginated)
+    // NOTE: confirm the `data` shape (array vs { reviews, ... }) and type it.
+    getReviews: builder.query<GetReviewsResponse, GetReviewsArgs | void>({
+      query: (args) => ({
+        url: ENDPOINTS.REVIEWS,
+        method: "GET",
+        params: { page: args?.page, limit: args?.limit ?? 10 },
+      }),
+      providesTags: [{ type: "Review", id: "LIST" }],
+    }),
+
+    // 1.2  GET /reviews/{reviewId}   (public)
+    getReviewById: builder.query<ApiResponse<Review>, string>({
+      query: (reviewId) => ({ url: reviewPath(reviewId), method: "GET" }),
+      providesTags: (_r, _e, id) => [{ type: "Review", id }],
+    }),
+
+    // 1.3  GET /reviews/order/{orderId}
+    // "No review yet" is an expected miss, so errors are silent (no toast).
+    getReviewByOrder: builder.query<ApiResponse<Review>, string>({
+      query: (orderId) => ({ url: reviewByOrderPath(orderId), method: "GET" }),
+      extraOptions: { silent: true },
+      providesTags: (_r, _e, orderId) => [{ type: "Review", id: `ORDER-${orderId}` }],
+    }),
+
+    // 2.1  POST /orders/{orderId}/reviews  (rating 1–5, description optional)
     createReview: builder.mutation<ApiResponse, CreateReviewArgs>({
       query: ({ orderId, rating, description }) => ({
         url: orderReviewsPath(orderId),
         method: "POST",
         body: { rating, description: description ?? "" },
       }),
-      invalidatesTags: (_r, _e, { orderId }) => [{ type: "Order", id: orderId }],
+      invalidatesTags: (_r, _e, { orderId }) => [
+        { type: "Order", id: orderId },
+        { type: "Review", id: `ORDER-${orderId}` },
+        { type: "Review", id: "LIST" },
+      ],
     }),
   }),
 });
@@ -740,5 +789,8 @@ export const {
   useGetWalletVouchersQuery,
   usePurchaseVoucherMutation,
   useConfirmVoucherPurchaseMutation,
+  useGetReviewsQuery,
+  useGetReviewByIdQuery,
+  useGetReviewByOrderQuery,
   useCreateReviewMutation,
 } = orderApi;

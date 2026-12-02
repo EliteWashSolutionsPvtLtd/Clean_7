@@ -35,9 +35,9 @@ import { Provider } from "react-redux";
 import { Toaster } from "sonner";
 import { store } from "./store";
 import AuthExpiryWatcher from "./AuthExpiryWatcher";
+import CartMergeWatcher from "./CartMergeWatcher";
 import { hydrateAuth } from "./slices/authSlice";
 import { loadAuth } from "@/lib/authStorage";
-import CartOwnerSync from "./CartOwnerSync";
 
 export default function StoreProvider({
   children,
@@ -53,7 +53,7 @@ export default function StoreProvider({
   return (
     <Provider store={store}>
       <AuthExpiryWatcher />
-      <CartOwnerSync />
+      <CartMergeWatcher />
       {children}
       <Toaster position="top-right" richColors />
     </Provider>

@@ -422,7 +422,8 @@ import { useRouter } from "next/navigation";
 import type { CatalogService, PricingItem } from "@/redux/api/catalogApi";
 import { toast } from "sonner";
 import { useAppSelector } from "@/redux/hooks";
-import { addToCart, useCart } from "@/app/lib/cart";
+import { loginUrl } from "@/lib/authRedirect";
+import { useCart, useCartActions } from "@/app/lib/cart";
 import { useServiceabilityGate } from "@/app/hooks/useServiceabilityGate";
 import {
   CHECKOUT_PATH,
@@ -532,6 +533,7 @@ export default function ItemListBooking({
   const total = picked.reduce((sum, r) => sum + r.item.price * qtys[r.key], 0);
   // the minimum order is checked on the WHOLE cart (other services included)
   const cart = useCart();
+  const { addToCart } = useCartActions();
   const grand = cart.total + total;
   const remaining = Math.max(0, MIN_ORDER_TOTAL - grand);
   const hasSomething = count > 0 || !cart.isEmpty;
@@ -543,9 +545,9 @@ export default function ItemListBooking({
   const gate = useServiceabilityGate({ useBrowserLocation: !!onGuestContinue });
 
   /** Puts the picked items in the (saved) cart and clears the picker. */
-  function addPickedToCart() {
-    if (picked.length === 0) return;
-    addToCart({
+  async function addPickedToCart(): Promise<boolean> {
+    if (picked.length === 0) return false;
+    const ok = await addToCart({
       category: categorySlug,
       categoryName: title,
       // one "mixed" booking per category (items of several services together,
@@ -564,25 +566,32 @@ export default function ItemListBooking({
         maxQty: r.item.maxQty ?? null,
       })),
     });
-    setQtys({});
+    if (ok) setQtys({});
+    return ok;
   }
 
-  function handleAddToCart() {
+  async function handleAddToCart() {
     if (count === 0) return;
-    addPickedToCart();
-    toast.success("Added to cart");
+    if (await addPickedToCart()) toast.success("Added to cart");
   }
 
-  function handleContinue() {
+  async function handleContinue() {
     if (!canContinue) return;
     if (guest) {
-      addPickedToCart();
-      onGuestContinue?.();
+      if (picked.length === 0 || (await addPickedToCart())) onGuestContinue?.();
       return;
     }
-    void gate.run(() => {
-      addPickedToCart();
-      router.push(CHECKOUT_PATH);
+    // logged out on the booking page: keep the items in the (guest) cart, ask for login now
+    if (!isAuthenticated) {
+      if (picked.length === 0 || (await addPickedToCart())) {
+        router.push(loginUrl(CHECKOUT_PATH));
+      }
+      return;
+    }
+    void gate.run(async () => {
+      if (picked.length === 0 || (await addPickedToCart())) {
+        router.push(CHECKOUT_PATH);
+      }
     });
   }
 

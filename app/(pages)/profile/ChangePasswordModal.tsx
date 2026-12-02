@@ -245,7 +245,6 @@
 //   );
 // }
 
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -268,7 +267,7 @@ import {
 } from "@/redux/api/authApi";
 import { useGetProfileQuery } from "@/redux/api/profileApi";
 
-const RESEND_SECONDS = 30;
+const RESEND_SECONDS = 5 * 60;
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -322,7 +321,7 @@ export default function ChangePasswordModal({
       return false;
     }
     try {
-      await sendPhoneOtp({ phone }).unwrap();
+      await sendPhoneOtp({ phone, purpose: "PASSWORD_RESET" }).unwrap();
       toast.success("OTP sent");
       setSeconds(RESEND_SECONDS);
       return true;
@@ -399,7 +398,9 @@ export default function ChangePasswordModal({
                   aria-label="Phone number"
                   value={manualPhone}
                   onChange={(e) =>
-                    setManualPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                    setManualPhone(
+                      e.target.value.replace(/\D/g, "").slice(0, 10),
+                    )
                   }
                   required
                   className={inputClass}
@@ -412,8 +413,8 @@ export default function ChangePasswordModal({
             )}
 
             <p className="mt-2 text-[14px] text-[var(--ink-soft)]">
-              We&apos;ll send a one-time code to this number to confirm it&apos;s
-              you.
+              We&apos;ll send a one-time code to this number to confirm
+              it&apos;s you.
             </p>
           </div>
 
@@ -433,7 +434,10 @@ export default function ChangePasswordModal({
             <p className="mt-3 text-[14px] text-[var(--ink-soft)]">
               Code sent to {phone}.{" "}
               {seconds > 0 ? (
-                <span>Resend in 0:{String(seconds).padStart(2, "0")}</span>
+                <span>
+                  Resend in {Math.floor(seconds / 60)}:
+                  {String(seconds % 60).padStart(2, "0")}
+                </span>
               ) : (
                 <button
                   type="button"

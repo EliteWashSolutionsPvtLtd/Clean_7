@@ -327,8 +327,9 @@ import BookingShell from "@/app/components/booking/BookingShell";
 import { PageSkeleton } from "@/app/components/booking/BookingSkeleton";
 import ClampedText from "@/app/components/booking/ClampedText";
 import { toast } from "sonner";
-import { useRequireAuth } from "@/app/hooks/useBookingAuth";
-import { addToCart } from "@/app/lib/cart";
+import { useAppSelector } from "@/redux/hooks";
+import { loginUrl } from "@/lib/authRedirect";
+import { useCartActions } from "@/app/lib/cart";
 import { useServiceabilityGate } from "@/app/hooks/useServiceabilityGate";
 import {
   CHECKOUT_PATH,
@@ -350,12 +351,9 @@ export default function BookServicePage({
 }) {
   const { category, service: slug } = use(params);
   const router = useRouter();
-  const { allowed } = useRequireAuth();
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
  
-  const { data, isLoading, isError } = useGetServiceBySlugQuery(
-    { slug },
-    { skip: !allowed },
-  );
+  const { data, isLoading, isError } = useGetServiceBySlugQuery({ slug });
   const service = isError ? undefined : data?.data;
  
   const [optionKey, setOptionKey] = useState<string | null>(null);
@@ -376,25 +374,29 @@ export default function BookServicePage({
     );
  
   const gate = useServiceabilityGate();
+  const { addToCart } = useCartActions();
  
-  function handleContinue() {
+  async function handleContinue() {
     if (!option || !service) return;
-    void gate.run(() => {
-      saveToCart();
-      router.push(CHECKOUT_PATH);
+    // guest: keep the choice in the (guest) cart, ask for login only now
+    if (!isAuthenticated) {
+      if (await saveToCart()) router.push(loginUrl(CHECKOUT_PATH));
+      return;
+    }
+    void gate.run(async () => {
+      if (await saveToCart()) router.push(CHECKOUT_PATH);
     });
   }
  
-  function handleAddToCart() {
+  async function handleAddToCart() {
     if (!option || !service) return;
-    saveToCart();
-    toast.success("Added to cart");
+    if (await saveToCart()) toast.success("Added to cart");
   }
  
   /** One booking per service: choosing again replaces the previous option. */
-  function saveToCart() {
-    if (!option || !service) return;
-    addToCart({
+  async function saveToCart(): Promise<boolean> {
+    if (!option || !service) return false;
+    return addToCart({
       mode: "replace",
       category,
       categoryName: service.category?.name,
@@ -433,7 +435,7 @@ export default function BookServicePage({
         Back
       </BackLink>
  
-      {!allowed || isLoading ? (
+      {isLoading ? (
         <PageSkeleton variant="options" />
       ) : !service ? (
         <div className="py-16 text-center">
