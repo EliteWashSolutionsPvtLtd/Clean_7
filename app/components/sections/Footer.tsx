@@ -1,11 +1,18 @@
-"use client"
+"use client";
 
 import { useState, useEffect, FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import AppStoreButton from "../ui/buttons/AppStoreButton";
 import GooglePlayButton from "../ui/buttons/GooglePlayButton";
-import { Instagram, Facebook, Linkedin, Twitter, MessageCircle, Mail } from "lucide-react";
+import {
+  Instagram,
+  Facebook,
+  Linkedin,
+  Twitter,
+  MessageCircle,
+  Mail,
+} from "lucide-react";
 import { FooterAnimation } from "../animations/PageAnimations";
 
 // --- Icons ---
@@ -133,7 +140,9 @@ export default function Footer() {
   });
 
   const [newsletterEmail, setNewsletterEmail] = useState("");
-  const [newsletterStatus, setNewsletterStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [newsletterStatus, setNewsletterStatus] = useState<
+    "idle" | "loading" | "success" | "error"
+  >("idle");
   const [newsletterMessage, setNewsletterMessage] = useState("");
 
   const handleSubscribe = async (e: FormEvent) => {
@@ -161,7 +170,9 @@ export default function Footer() {
         setNewsletterEmail("");
       } else {
         setNewsletterStatus("error");
-        setNewsletterMessage(data.message || "Failed to subscribe. Please try again.");
+        setNewsletterMessage(
+          data.message || "Failed to subscribe. Please try again.",
+        );
       }
     } catch (error) {
       setNewsletterStatus("error");
@@ -172,7 +183,8 @@ export default function Footer() {
   useEffect(() => {
     const fetchSocialLinks = async () => {
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://api.clean7.in";
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL || "https://api.clean7.in";
         const res = await fetch(`${apiUrl}/catalog/settings/social_links`);
         if (res.ok) {
           const data = await res.json();
@@ -219,7 +231,13 @@ export default function Footer() {
                 We&apos;re here to make your everyday simpler, fresher, and
                 beautifully taken care of.
               </p>
-              <div className="flex items-start gap-[12px] mb-[32px] text-[var(--ink-soft)]">
+
+              <Link
+                href="https://maps.app.goo.gl/SPcse2wkAjbcKxzs5"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start gap-[12px] mb-[32px] text-[var(--ink-soft)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+              >
                 <svg
                   width="20"
                   height="20"
@@ -234,10 +252,11 @@ export default function Footer() {
                   <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                   <circle cx="12" cy="10" r="3"></circle>
                 </svg>
+
                 <p className="text-[14px] leading-[1.6]">
                   NH 58 Rohta Bypass Flyover Service Road Khadoli, Meerut
                 </p>
-              </div>
+              </Link>
               <div className="flex items-center gap-[20px] text-[var(--ink-soft)]">
                 {socialLinks.instagram && (
                   <a
@@ -279,34 +298,37 @@ export default function Footer() {
                     <Twitter strokeWidth={1.5} size={20} />
                   </a>
                 )}
-                {!socialLinks.instagram && !socialLinks.facebook && !socialLinks.linkedin && !socialLinks.x && (
-                  <>
-                    <a
-                      href="#"
-                      className="hover:text-[var(--gold)] transition-colors"
-                    >
-                      <Instagram strokeWidth={1.5} size={20} />
-                    </a>
-                    <a
-                      href="#"
-                      className="hover:text-[var(--gold)] transition-colors"
-                    >
-                      <Facebook strokeWidth={1.5} size={20} />
-                    </a>
-                    <a
-                      href="#"
-                      className="hover:text-[var(--gold)] transition-colors"
-                    >
-                      <MessageCircle strokeWidth={1.5} size={20} />
-                    </a>
-                    <a
-                      href="#"
-                      className="hover:text-[var(--gold)] transition-colors"
-                    >
-                      <Mail strokeWidth={1.5} size={20} />
-                    </a>
-                  </>
-                )}
+                {!socialLinks.instagram &&
+                  !socialLinks.facebook &&
+                  !socialLinks.linkedin &&
+                  !socialLinks.x && (
+                    <>
+                      <a
+                        href="#"
+                        className="hover:text-[var(--gold)] transition-colors"
+                      >
+                        <Instagram strokeWidth={1.5} size={20} />
+                      </a>
+                      <a
+                        href="#"
+                        className="hover:text-[var(--gold)] transition-colors"
+                      >
+                        <Facebook strokeWidth={1.5} size={20} />
+                      </a>
+                      <a
+                        href="#"
+                        className="hover:text-[var(--gold)] transition-colors"
+                      >
+                        <MessageCircle strokeWidth={1.5} size={20} />
+                      </a>
+                      <a
+                        href="#"
+                        className="hover:text-[var(--gold)] transition-colors"
+                      >
+                        <Mail strokeWidth={1.5} size={20} />
+                      </a>
+                    </>
+                  )}
               </div>
             </div>
 
@@ -392,7 +414,9 @@ export default function Footer() {
                   </button>
                 </div>
                 {newsletterMessage && (
-                  <div className={`mt-2 text-[12px] ${newsletterStatus === "success" ? "text-green-500" : "text-red-500"}`}>
+                  <div
+                    className={`mt-2 text-[12px] ${newsletterStatus === "success" ? "text-green-500" : "text-red-500"}`}
+                  >
                     {newsletterMessage}
                   </div>
                 )}

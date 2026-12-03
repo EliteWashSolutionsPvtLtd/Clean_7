@@ -6,6 +6,7 @@ import { SatoshiFont, WixMadeForDisplayFont } from "@/app/fonts";
 import { Metadata } from "next";
 import { canonicalPath } from "@/app/lib/site-config";
 import ContactForm from "./ContactForm";
+import Link from "next/link";
 
 const SUPPORT_EMAIL = "support@clean7.in";
 const SUPPORT_PHONE = "7078497263";
@@ -15,7 +16,8 @@ const BUSINESS_ADDRESS =
 const SUPPORT_HOURS = "9:00 AM – 8:00 PM, All Days";
 
 const GOOGLE_MAPS_EMBED_URL =
-  "https://maps.google.com/maps?q=28.992972,77.645833+(Clean7)&z=15&output=embed";
+  "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3512.5285994473993!2d77.6411100979251!3d28.9930454!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x390c670013be57c7%3A0x4a3e46f821c84837!2sClean7!5e1!3m2!1sen!2sin!4v1796300377710!5m2!1sen!2sin";
+
 
 export const metadata: Metadata = {
   title: "Contact Us",
@@ -191,7 +193,15 @@ export default function ContactPage() {
               <p>
                 <strong>Clean7</strong>
               </p>
-              <p>{BUSINESS_ADDRESS}</p>
+              <Link
+                href="https://maps.app.goo.gl/SPcse2wkAjbcKxzs5"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-start gap-[12px] mb-[32px] text-[var(--ink-soft)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+              >
+                <p>{BUSINESS_ADDRESS}</p>
+              </Link>
+
               <div className="mt-6 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-sm">
                 <iframe
                   title="Clean7 location on Google Maps"
