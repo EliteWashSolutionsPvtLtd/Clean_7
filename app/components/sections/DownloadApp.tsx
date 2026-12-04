@@ -138,7 +138,7 @@ function Phone({ rotation }: { rotation: { x: number; y: number } }) {
               {/* App Screenshot */}
               <div className="absolute inset-0 top-0">
                 <Image
-                  src="/images/download-app/download.png"
+                  src="/images/download-app/app.png"
                   alt="Clean7 App Screenshot"
                   fill
                   className="object-cover"
