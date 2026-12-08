@@ -125,7 +125,8 @@ export function useCartCheckout(opts: {
   /** Call on page load: finishes a payment that was paid but not confirmed. */
   const recover = useCallback(async () => {
     const p = loadPendingPayment();
-    if (!p) return;
+    // only cart checkouts confirm through /cart/checkout/razorpay/confirm
+    if (!p || !p.cart) return;
     if (p.stage === "paid") {
       await runConfirm(p);
     } else if (Date.now() - p.savedAt > 30 * 60 * 1000) {

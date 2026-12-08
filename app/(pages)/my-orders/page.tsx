@@ -34,6 +34,7 @@ import BookingShell from "@/app/components/booking/BookingShell";
 import { PageSkeleton } from "@/app/components/booking/BookingSkeleton";
 import { useRequireAuth } from "@/app/hooks/useBookingAuth";
 import { usePlaceOrder } from "@/app/hooks/usePlaceOrder";
+import { useCartCheckout } from "@/app/hooks/useCartCheckout";
 import { useGetMyOrdersQuery, type Order, type OrderStatus as ApiStatus } from "@/redux/api/orderApi";
 
 /* ---------- Same grouping / filter / sort model as the mobile Orders tab ---------- */
@@ -202,12 +203,18 @@ export default function MyOrdersPage() {
   const { data, isLoading } = useGetMyOrdersQuery(undefined, { skip: !allowed });
 
   // finish a paid-but-unconfirmed payment if one is pending
+  // (cart checkouts and older direct-order checkouts confirm through different endpoints)
   const { recover } = usePlaceOrder({
     onConfirmed: (id) => router.push(`/my-orders/${id}`),
   });
+  const { recover: recoverCart } = useCartCheckout({
+    onConfirmed: (id) => router.push(`/my-orders/${id}`),
+  });
   useEffect(() => {
-    if (allowed) void recover();
-  }, [allowed, recover]);
+    if (!allowed) return;
+    void recover();
+    void recoverCart();
+  }, [allowed, recover, recoverCart]);
 
   const [tab, setTab] = useState<"active" | "past">("active");
   const [filterOpen, setFilterOpen] = useState(false);

@@ -36,6 +36,8 @@ export type CartViewLine = BookingLine & {
   cartItemId: string;
   /** add-on lines only */
   addOnId?: string;
+  /** item lines: catalog variant id (what POST /orders expects as itemId) */
+  variantId?: string;
   /** FIXED services (home cleaning, pest control, car wash): quantity is locked to 1 */
   fixed?: boolean;
   minQty?: number;
@@ -138,6 +140,7 @@ export function buildGroups(items: CartLine[]): CartGroup[] {
     g.lines.push({
       id: l.id,
       cartItemId: l.id,
+      variantId: variantIdOf(l),
       name: l.item?.name ?? l.service?.name ?? "Item",
       serviceName: l.service?.name,
       serviceId: sid ?? undefined,
@@ -242,7 +245,7 @@ export function useCartActions() {
       const addOns = lines
         .filter((l) => l.qty > 0 && l.kind === "addOn")
         .map((l) => ({ addOnId: l.id, quantity: l.qty }));
-      const branchId = input.branchId ?? getCartBranch();
+      // branchId is NOT sent: users cannot choose a branch, the server resolves it
 
       try {
         // one option per service: drop what this service already has in the cart
@@ -257,7 +260,6 @@ export function useCartActions() {
             itemId: String(l.id),
             quantity: l.qty,
             addOns: i === 0 && addOns.length ? addOns : undefined,
-            ...(branchId ? { branchId } : {}),
           }).unwrap();
         }
         return true;

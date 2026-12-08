@@ -146,7 +146,13 @@ export interface Review {
   rating: number;
   description?: string | null;
   createdAt?: string;
-  order?: { customer?: { fullName?: string | null } | null } | null;
+  order?: {
+    id?: string;
+    orderCode?: string | null;
+    /** e.g. "House Help" (what GET /reviews returns) */
+    serviceCategoryName?: string | null;
+    customer?: { fullName?: string | null } | null;
+  } | null;
 }
 export interface GetReviewsArgs {
   page?: number;
@@ -702,13 +708,35 @@ export const orderApi = apiSlice.injectEndpoints({
 
     // ---------- Reviews ----------
     // 1.1  GET /reviews?page=&limit=   (public, paginated)
-    // NOTE: confirm the `data` shape (array vs { reviews, ... }) and type it.
+    // The server answers { success, data: { reviews: [...] } }. The screens read
+    // `.reviews` / `.totalPages`, so the list is lifted out of `data` here (a bare array
+    // in `data` or a top-level `reviews` also works).
     getReviews: builder.query<GetReviewsResponse, GetReviewsArgs | void>({
       query: (args) => ({
         url: ENDPOINTS.REVIEWS,
         method: "GET",
         params: { page: args?.page, limit: args?.limit ?? 10 },
       }),
+      transformResponse: (raw: GetReviewsResponse): GetReviewsResponse => {
+        const d = (raw as { data?: unknown }).data;
+        const dd = (d && typeof d === "object" ? d : {}) as {
+          reviews?: Review[];
+          totalPages?: number;
+          pagination?: { totalPages?: number };
+        };
+        const reviews = Array.isArray(d)
+          ? (d as Review[])
+          : Array.isArray(dd.reviews)
+            ? dd.reviews
+            : Array.isArray(raw.reviews)
+              ? raw.reviews
+              : [];
+        return {
+          ...raw,
+          reviews,
+          totalPages: dd.totalPages ?? dd.pagination?.totalPages ?? raw.totalPages,
+        };
+      },
       providesTags: [{ type: "Review", id: "LIST" }],
     }),
 

@@ -27,7 +27,7 @@ export default function Reviews() {
       return {
         quote: r.description || "Excellent service, highly recommended!",
         name: name,
-        location: "India",
+        location: r.order?.serviceCategoryName || "India",
         avatar: avatar,
       };
   });

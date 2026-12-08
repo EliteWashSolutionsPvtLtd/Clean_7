@@ -11,6 +11,8 @@ import BookingShell from "@/app/components/booking/BookingShell";
 import { PageSkeleton } from "@/app/components/booking/BookingSkeleton";
 import { useRequireAuth } from "@/app/hooks/useBookingAuth";
 import { useCartCheckout } from "@/app/hooks/useCartCheckout";
+import { usePlaceOrder } from "@/app/hooks/usePlaceOrder";
+import { buildBookings } from "@/app/lib/orderPayload";
 import {
   MIN_ORDER_TOTAL,
   SLOTS,
@@ -19,6 +21,7 @@ import {
   nextBookingDays,
   rupee,
   toYMD,
+  walletBalanceOf,
   type SlotCode,
 } from "@/app/lib/booking";
 import { useTaxRate } from "@/app/hooks/useTaxRate";
@@ -28,7 +31,6 @@ import {
   useCartActions,
   type CartGroup,
 } from "@/app/lib/cart";
-import type { CheckoutBody } from "@/redux/api/cartApi";
 import { useAppSelector } from "@/redux/hooks";
 import { useGetAddressesQuery } from "@/redux/api/profileApi";
 import {
@@ -40,10 +42,11 @@ import {
   useGetAvailableCouponsQuery,
   useGetBranchCodSettingsQuery,
   useGetDeliverySettingsQuery,
+  useGetWalletQuery,
   useValidateCouponMutation,
 } from "@/redux/api/orderApi";
 
-type PaymentMethod = "RAZORPAY" | "COD";
+type PaymentMethod = "RAZORPAY" | "COD" | "WALLET";
 
 const card =
   "rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 sm:p-5";
@@ -57,9 +60,11 @@ const chip = (on: boolean, disabled = false) =>
   }`;
 
 type Express = { enabled: boolean; fee: number; label: string; eta: string };
+// Used only until /catalog/settings/express_delivery loads (or if it fails).
+// No guessed fee: the real amount is confirmed by the server when the order is placed.
 const DEFAULT_EXPRESS: Express = {
   enabled: true,
-  fee: 70,
+  fee: 0,
   label: "Express arrival",
   eta: "Within ~2 hours",
 };
@@ -113,16 +118,17 @@ export default function CheckoutPage() {
   }, [groups]);
 
   const [addressId, setAddressId] = useState<string | null>(null);
-  const [bookingType, setBookingType] = useState<"ASAP" | "SCHEDULED">("ASAP");
+  const [bookingChoice, setBookingType] = useState<"ASAP" | "SCHEDULED">("ASAP");
   const days = useMemo(() => nextBookingDays(), []);
   const [date, setDate] = useState<Date | null>(null);
   const [slot, setSlot] = useState<SlotCode | null>(null);
+  const [notes, setNotes] = useState("");
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(
     null,
   );
   const [showOffers, setShowOffers] = useState(false);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("RAZORPAY");
+  const [payChoice, setPayMethod] = useState<PaymentMethod>("RAZORPAY");
 
   /* ----- data ----- */
   const { data: addrRes, isLoading: addrLoading } = useGetAddressesQuery(
@@ -162,6 +168,9 @@ export default function CheckoutPage() {
       eta: v.deliveryTimeEstimate || DEFAULT_EXPRESS.eta,
     };
   }, [expressRes]);
+
+  // Express switched off by admin → only scheduled bookings are offered
+  const bookingType: "ASAP" | "SCHEDULED" = express.enabled ? bookingChoice : "SCHEDULED";
 
   const [validateCoupon, { isLoading: validating }] = useValidateCouponMutation();
   const { data: offersRes, isFetching: offersLoading } =
@@ -248,17 +257,41 @@ export default function CheckoutPage() {
                 : cod.codEnabled !== true
                   ? "COD is switched off for this branch"
                   : "";
+  // COD switched off for this branch → treated as online payment (derived, no effect needed)
+  const payBase: PaymentMethod =
+    payChoice === "COD" && !codLoading && !codAllowed ? "RAZORPAY" : payChoice;
   const codCharge =
-    payMethod === "COD" && codAllowed
+    payBase === "COD" && codAllowed
       ? Math.max(0, Number(cod?.codCharge) || 0)
       : 0;
 
   const total = taxable + gstAmount + expressFee + deliveryFee + codCharge;
 
-  // COD got switched off for this branch → fall back to online payment
-  useEffect(() => {
-    if (payMethod === "COD" && !codLoading && !codAllowed) setPayMethod("RAZORPAY");
-  }, [payMethod, codLoading, codAllowed]);
+
+  // Wallet (GET /orders/wallet). Like the mobile app: one booking only, and the
+  // balance must cover the total. The server re-checks the real amount.
+  const { data: walletRes, isFetching: walletLoading } = useGetWalletQuery(undefined, {
+    skip: !allowed,
+  });
+  const walletBalance = walletBalanceOf(walletRes?.data);
+  const walletTotal = Math.round(total);
+  const walletSingle = bookingGroups.length === 1;
+  const walletAllowed =
+    walletSingle && walletBalance !== null && walletBalance >= walletTotal && walletTotal > 0;
+  const walletShort = walletSingle && walletBalance !== null && walletBalance < walletTotal;
+  const walletReason = walletLoading
+    ? "Checking your balance…"
+    : !walletSingle
+      ? "Not available for multi-service bookings"
+      : walletBalance === null
+        ? "Couldn't load your wallet balance"
+        : walletShort
+          ? `Balance ${rupee(walletBalance)} · add ${rupee(walletTotal - walletBalance)} more`
+          : `Balance ${rupee(walletBalance)}`;
+
+  // wallet no longer covers the total (cart / coupon changed) → treated as online payment
+  const payMethod: PaymentMethod =
+    payBase === "WALLET" && !walletLoading && !walletAllowed ? "RAZORPAY" : payBase;
 
   async function applyCoupon(code: string) {
     const c = code.trim();
@@ -275,30 +308,38 @@ export default function CheckoutPage() {
     }
   }
 
-  /* ----- place order (server cart checkout) ----- */
-  const { payOnline, payCod, recover, status, busy } = useCartCheckout({
-    onConfirmed: (orderId, orderNumber, multi) => {
-      // /order-success only opens for an order placed in this tab (typing the URL does nothing)
-      const q = new URLSearchParams({ orderId });
-      if (orderNumber) q.set("orderNumber", orderNumber);
-      if (multi) q.set("multi", "1");
-      try {
-        sessionStorage.setItem("clean7_order_success", orderId);
-      } catch {
-        /* storage blocked: the page falls back to My Orders */
-      }
-      router.replace(`/order-success?${q}`);
-    },
+  /* ----- place order (explicit bookings) ----- */
+  const goToSuccess = (orderId: string, orderNumber?: string) => {
+    // /order-success only opens for an order placed in this tab (typing the URL does nothing)
+    const q = new URLSearchParams({ orderId });
+    if (orderNumber) q.set("orderNumber", orderNumber);
+    try {
+      sessionStorage.setItem("clean7_order_success", orderId);
+    } catch {
+      /* storage blocked: the page falls back to My Orders */
+    }
+    router.replace(`/order-success?${q}`);
+  };
+  // One booking → /orders (+ /orders/razorpay/*); several services → /orders/bulk/*
+  // with { bookings: [...] }.
+  const { placeOrder, placeBulkOrder, placeOffline, recover, status, busy } = usePlaceOrder({
+    onConfirmed: goToSuccess,
     // COD refused by the server (e.g. total above the COD limit) → pay online instead
     onCodRefused: () => {
       setPayMethod("RAZORPAY");
       toast.error("Cash on delivery isn't available for this order. Please pay online.");
     },
   });
+  // payments started earlier from the server cart confirm through the cart endpoints
+  const { recover: recoverCart } = useCartCheckout({
+    onConfirmed: (id, number) => goToSuccess(id, number),
+  });
   // Paid earlier but never confirmed (refresh / closed tab)? Finish it now.
   useEffect(() => {
-    if (allowed) void recover();
-  }, [allowed, recover]);
+    if (!allowed) return;
+    void recover();
+    void recoverCart();
+  }, [allowed, recover, recoverCart]);
 
   const problem = !draft
     ? "Your cart is empty."
@@ -324,7 +365,9 @@ export default function CheckoutPage() {
                 ? "Select a time slot."
                 : payMethod === "COD" && !codAllowed
                   ? "Cash on delivery isn't available for this area."
-                  : null;
+                  : payMethod === "WALLET" && !walletAllowed
+                    ? "Your wallet balance doesn't cover this order."
+                    : null;
 
   // Edit the cart right here. A changed cart invalidates an applied coupon.
   const editQty = (g: CartGroup, l: CartGroup["lines"][number], qty: number) => {
@@ -350,24 +393,26 @@ export default function CheckoutPage() {
       return toast.error("Could not verify delivery for this city. Please try again.");
     }
 
-    // The server builds the order(s) from its own cart, so we only send the
-    // address, schedule and coupon. Prices are never sent.
-    const body: CheckoutBody = {
-      addressId: address.id,
+    // Same payload as the mobile app (see app/lib/orderPayload.ts). Prices are never
+    // sent; ASAP carries no date / slot.
+    const bookings = buildBookings({
+      groups: bookingGroups,
       bookingType,
-      scheduledDate: bookingType === "SCHEDULED" && date ? toYMD(date) : undefined,
-      scheduledSlotCode: bookingType === "SCHEDULED" ? (slot ?? undefined) : undefined,
-      couponCode: coupon?.code || undefined,
-      contactOverride: {
-        fullName: user?.name || undefined,
-        email: user?.email || undefined,
-        phoneNumber: user?.phone || undefined,
-      },
-    };
+      scheduledDate: date ? toYMD(date) : null,
+      scheduledSlotCode: slot,
+      addressId: address.id,
+      couponCode: coupon?.code,
+      specialInstructions: notes,
+      contact: { fullName: user?.name, email: user?.email, phoneNumber: user?.phone },
+    });
+    if (!bookings) return toast.error("Couldn't read your cart items. Please refresh and try again.");
     const prefill = { name: user?.name, email: user?.email, contact: user?.phone };
 
-    if (payMethod === "COD") void payCod(body);
-    else void payOnline(body, prefill);
+    if (payMethod === "COD" || payMethod === "WALLET") {
+      return void placeOffline(bookings, payMethod);
+    }
+    if (bookings.length > 1) return void placeBulkOrder(bookings, prefill);
+    void placeOrder(bookings[0], prefill);
   }
 
   /* ----- render ----- */
@@ -565,14 +610,21 @@ export default function CheckoutPage() {
           {/* When */}
           <section className={card}>
             <h3 className="mb-3 text-[17px] font-semibold">When</h3>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button type="button" className={chip(bookingType === "ASAP")} onClick={() => setBookingType("ASAP")}>
+            <div className={`grid gap-2 ${express.enabled ? "sm:grid-cols-2" : ""}`}>
+              {express.enabled && (
+              <button type="button" className={chip(bookingType === "ASAP")} onClick={() => {
+                // Instant / ASAP never needs a date or slot: drop any leftover schedule choice
+                setBookingType("ASAP");
+                setDate(null);
+                setSlot(null);
+              }}>
                 <b>Instant / ASAP</b>
                 <span className="block text-[13px] text-[var(--ink-soft)]">
                   {express.eta}
                   {express.enabled && express.fee > 0 && ` · +${rupee(express.fee)}`}
                 </span>
               </button>
+              )}
               <button type="button" className={chip(bookingType === "SCHEDULED")} onClick={() => setBookingType("SCHEDULED")}>
                 <b>Schedule</b>
                 <span className="block text-[13px] text-[var(--ink-soft)]">Pick a day and time slot</span>
@@ -638,6 +690,18 @@ export default function CheckoutPage() {
                 </div>
               </>
             )}
+          </section>
+
+          {/* Special instructions (sent as specialInstructions, like the app) */}
+          <section className={card}>
+            <h2 className="mb-3 text-[17px] font-semibold">Special instructions</h2>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value.slice(0, 500))}
+              rows={3}
+              placeholder="Anything our team should know? (optional)"
+              className="w-full rounded-xl border border-[var(--line)] bg-white p-3 text-[14px] outline-none focus:border-[var(--gold)]"
+            />
           </section>
 
           {/* Coupon */}
@@ -734,6 +798,12 @@ export default function CheckoutPage() {
                         : "Pay in cash when the service is done",
                   disabled: !codAllowed,
                 },
+                {
+                  id: "WALLET" as const,
+                  title: "Clean7 wallet",
+                  sub: walletReason,
+                  disabled: !walletAllowed,
+                },
               ]).map((o) => (
                 <button
                   key={o.id}
@@ -760,6 +830,14 @@ export default function CheckoutPage() {
                 </button>
               ))}
             </div>
+            {walletShort && (
+              <p className="mt-3 text-[13px] text-[var(--ink-soft)]">
+                Not enough wallet balance?{" "}
+                <Link href="/wallet" className="font-semibold text-[var(--gold)] underline">
+                  Buy a voucher
+                </Link>
+              </p>
+            )}
           </section>
 
           {/* Summary + pay */}
@@ -805,7 +883,9 @@ export default function CheckoutPage() {
                       ? deliveryLoading ? "Checking delivery…" : "Delivery unavailable"
                     : payMethod === "COD"
                       ? "Place order · Pay on delivery"
-                      : "Proceed to pay"}
+                      : payMethod === "WALLET"
+                        ? `Pay ${rupee(walletTotal)} from wallet`
+                        : "Proceed to pay"}
             </button>
             {problem && !busy && (
               <p className="mt-2 text-center text-[13px] text-[var(--ink-soft)]">{problem}</p>
