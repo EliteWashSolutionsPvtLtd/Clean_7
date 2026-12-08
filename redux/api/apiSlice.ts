@@ -146,6 +146,14 @@ const baseQueryWithAuth: BaseQueryFn<
   // Logout: the client clears its session regardless of the server response
   if (getUrl(args) === ENDPOINTS.LOGOUT) return result;
 
+  // A request the app itself cancelled (logout → resetApiState(), page change, a newer
+  // request replacing it) is not a failure: no toast, no 401 handling.
+  const cancelled =
+    api.signal?.aborted ||
+    (result.error?.status === "FETCH_ERROR" &&
+      /abort/i.test(String((result.error as { error?: unknown }).error ?? "")));
+  if (cancelled) return result;
+
   const isAuthCall = AUTH_ENDPOINTS.includes(getUrl(args));
   const data = result.error?.data as ErrData | undefined;
 
