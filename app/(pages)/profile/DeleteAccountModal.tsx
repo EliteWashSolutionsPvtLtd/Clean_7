@@ -91,7 +91,8 @@ export default function DeleteAccountModal({
 
         <div>
           <label htmlFor="da-password" className={labelClass}>
-            Password <span className="font-normal text-[var(--ink-soft)]">(optional)</span>
+            Password 
+            {/* <span className="font-normal text-[var(--ink-soft)]">(optional)</span> */}
           </label>
           <PasswordInput
             id="da-password"

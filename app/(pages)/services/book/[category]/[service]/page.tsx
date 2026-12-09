@@ -1,4 +1,3 @@
-
 // "use client";
 
 // import { use, useState } from "react";
@@ -341,8 +340,9 @@ import {
 import { useGetServiceBySlugQuery } from "@/redux/api/catalogApi";
  
 /**
- * Service option page: "select option" card with radio options
- * (name + price incl. GST), then an "Other" section for add-ons.
+ * Service option page: "select option" card with checkbox options
+ * (name + price incl. GST) - one OR MORE options can be picked - then an
+ * "Other" section for add-ons.
  */
 export default function BookServicePage({
   params,
@@ -356,17 +356,25 @@ export default function BookServicePage({
   const { data, isLoading, isError } = useGetServiceBySlugQuery({ slug });
   const service = isError ? undefined : data?.data;
  
-  const [optionKey, setOptionKey] = useState<string | null>(null);
+  const [optionKeys, setOptionKeys] = useState<string[]>([]);
   const [addOnKeys, setAddOnKeys] = useState<string[]>([]);
  
   const items = service?.items ?? [];
   const addOns = service?.addOns ?? [];
   const keyOf = (x: { id?: string; name: string }) => x.id ?? x.name;
  
-  const option = items.find((i) => keyOf(i) === optionKey);
+  // multi choice: every ticked option goes into the same booking (items[])
+  const chosenOptions = items.filter((i) => optionKeys.includes(keyOf(i)));
+  const hasOption = chosenOptions.length > 0;
   const chosenAddOns = addOns.filter((a) => addOnKeys.includes(keyOf(a)));
   const total =
-    (option?.price ?? 0) + chosenAddOns.reduce((s, a) => s + a.price, 0);
+    chosenOptions.reduce((s, i) => s + i.price, 0) +
+    chosenAddOns.reduce((s, a) => s + a.price, 0);
+
+  const toggleOption = (k: string) =>
+    setOptionKeys((prev) =>
+      prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k],
+    );
  
   const toggleAddOn = (k: string) =>
     setAddOnKeys((prev) =>
@@ -377,7 +385,7 @@ export default function BookServicePage({
   const { addToCart } = useCartActions();
  
   async function handleContinue() {
-    if (!option || !service) return;
+    if (!hasOption || !service) return;
     // guest: keep the choice in the (guest) cart, ask for login only now
     if (!isAuthenticated) {
       if (await saveToCart()) router.push(loginUrl(CHECKOUT_PATH));
@@ -389,13 +397,16 @@ export default function BookServicePage({
   }
  
   async function handleAddToCart() {
-    if (!option || !service) return;
+    if (!hasOption || !service) return;
     if (await saveToCart()) toast.success("Added to cart");
   }
  
-  /** One booking per service: choosing again replaces the previous option. */
+  /**
+   * One booking per service, holding every ticked option: saving again
+   * replaces what this service already had in the cart.
+   */
   async function saveToCart(): Promise<boolean> {
-    if (!option || !service) return false;
+    if (!hasOption || !service) return false;
     return addToCart({
       mode: "replace",
       category,
@@ -405,14 +416,14 @@ export default function BookServicePage({
       serviceName: service.name,
       serviceMode: service.serviceMode ?? "AT_HOME",
       lines: [
-        {
-          id: String(keyOf(option)),
-          name: option.name,
+        ...chosenOptions.map((o) => ({
+          id: String(keyOf(o)),
+          name: o.name,
           serviceName: service.name,
-          price: option.price,
+          price: o.price,
           qty: 1,
           kind: "item" as const,
-        },
+        })),
         ...chosenAddOns.map((a) => ({
           id: String(keyOf(a)),
           name: a.name,
@@ -470,7 +481,7 @@ export default function BookServicePage({
             Select option
           </p>
  
-          {/* Options (single choice) */}
+          {/* Options (multi choice) */}
           <fieldset className="mt-7">
             <legend className="sr-only">Select option</legend>
             {items.length === 0 ? (
@@ -481,7 +492,7 @@ export default function BookServicePage({
               <ul className="space-y-3">
                 {items.map((it) => {
                   const k = keyOf(it);
-                  const selected = optionKey === k;
+                  const selected = optionKeys.includes(k);
                   const sub = itemSubtitle(it);
                   return (
                     <li key={k}>
@@ -493,10 +504,9 @@ export default function BookServicePage({
                         }`}
                       >
                         <input
-                          type="radio"
-                          name="service-option"
+                          type="checkbox"
                           checked={selected}
-                          onChange={() => setOptionKey(k)}
+                          onChange={() => toggleOption(k)}
                           className="peer sr-only"
                         />
                         <span className="min-w-0 flex-1">
@@ -521,15 +531,13 @@ export default function BookServicePage({
                           </span>
                           <span
                             aria-hidden
-                            className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--gold)] ${
+                            className={`mt-0.5 flex h-6 w-6 items-center justify-center rounded-md border-2 text-[14px] leading-none peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--gold)] ${
                               selected
-                                ? "border-[var(--gold)]"
+                                ? "border-[var(--gold)] bg-[var(--gold)] text-[#fff]"
                                 : "border-[var(--line)]"
                             }`}
                           >
-                            {selected && (
-                              <span className="h-3 w-3 rounded-full bg-[var(--gold)]" />
-                            )}
+                            {selected ? "✓" : ""}
                           </span>
                         </span>
                       </label>
@@ -599,22 +607,26 @@ export default function BookServicePage({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="text-[15px] font-semibold text-[var(--ink)]">
-                  {option ? rupee(total) : "No option selected"}
-                  {option && (
+                  {hasOption ? rupee(total) : "No option selected"}
+                  {hasOption && (
                     <span className="ml-2 text-[13px] font-normal text-[var(--ink-soft)]">
                       incl. {GST_PERCENT}% GST
                     </span>
                   )}
                 </p>
                 <p className="mt-0.5 truncate text-[13px] text-[var(--ink-soft)]">
-                  {option ? option.name : "Select an option to continue."}
+                  {hasOption
+                    ? chosenOptions.length === 1
+                      ? chosenOptions[0].name
+                      : `${chosenOptions.length} options selected`
+                    : "Select an option to continue."}
                 </p>
               </div>
               <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">
                 <button
                   type="button"
                   onClick={handleAddToCart}
-                  disabled={!option}
+                  disabled={!hasOption}
                   className="w-full whitespace-nowrap rounded-full border border-[var(--gold)] px-6 py-3 text-[15px] font-semibold text-[var(--gold-bright)] transition-colors hover:bg-[var(--gold)]/10 disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
                 >
                   Add to cart
@@ -622,7 +634,7 @@ export default function BookServicePage({
                 <button
                   type="button"
                   onClick={handleContinue}
-                  disabled={!option || gate.checking}
+                  disabled={!hasOption || gate.checking}
                   className="w-full whitespace-nowrap rounded-full bg-[var(--gold)] px-8 py-3 text-[15px] font-semibold text-[#fff] transition-colors hover:bg-[var(--gold-bright)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[var(--gold)] sm:w-auto"
                 >
                   {gate.checking ? "Checking location…" : "Continue to booking"}
