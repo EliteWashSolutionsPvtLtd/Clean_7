@@ -1,8 +1,9 @@
+
 // "use client";
 
 // import { useEffect, useRef, useState } from "react";
 // import { toast } from "sonner";
-// import { LocateFixed, MapPin, Plus } from "lucide-react";
+// import { LocateFixed, MapPin, Pencil, Plus } from "lucide-react";
 
 // import Modal, { secondaryBtnClass } from "@/app/components/ui/modals/Modal";
 // import {
@@ -116,6 +117,7 @@
 //   onClose: () => void;
 // }) {
 //   const [view, setView] = useState<"list" | "form">("list");
+//   const [editingId, setEditingId] = useState<string | null>(null); // null = adding a new address
 //   const [form, setForm] = useState<FormState>(emptyForm(false));
 //   const [pendingId, setPendingId] = useState<string | null>(null);
 //   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -125,7 +127,7 @@
 
 //   const { data, isLoading, isError, refetch } = useGetAddressesQuery();
 //   const [addAddress, { isLoading: saving }] = useAddAddressMutation();
-//   const [updateAddress] = useUpdateAddressMutation();
+//   const [updateAddress, { isLoading: updating }] = useUpdateAddressMutation();
 //   const [deleteAddress] = useDeleteAddressMutation();
 
 //   // Default address first
@@ -140,7 +142,27 @@
 
 //   function openForm() {
 //     // First address is made default automatically
+//     setEditingId(null);
 //     setForm(emptyForm(addresses.length === 0));
+//     setView("form");
+//   }
+
+//   // Edit an existing address: same form, pre-filled
+//   function openEdit(addr: Address) {
+//     if (!addr.id) return;
+//     setEditingId(addr.id);
+//     setForm({
+//       label: addr.label ?? "",
+//       line1: addr.line1 ?? "",
+//       line2: addr.line2 ?? "",
+//       city: addr.city ?? "",
+//       state: addr.state ?? "",
+//       postalCode: addr.postalCode ?? "",
+//       country: addr.country || "India",
+//       isDefault: !!addr.isDefault,
+//       latitude: typeof addr.latitude === "number" ? addr.latitude : null,
+//       longitude: typeof addr.longitude === "number" ? addr.longitude : null,
+//     });
 //     setView("form");
 //   }
 
@@ -250,21 +272,30 @@
 //       return;
 //     }
 
+//     const body = {
+//       label,
+//       line1,
+//       // on edit, an emptied line 2 is sent as "" so it gets cleared
+//       ...(form.line2.trim() ? { line2: form.line2.trim() } : editingId ? { line2: "" } : {}),
+//       city,
+//       state,
+//       postalCode,
+//       country,
+//       isDefault: form.isDefault,
+//       ...(form.latitude !== null && form.longitude !== null
+//         ? { latitude: form.latitude, longitude: form.longitude }
+//         : {}),
+//     };
+
 //     try {
-//       await addAddress({
-//         label,
-//         line1,
-//         ...(form.line2.trim() ? { line2: form.line2.trim() } : {}),
-//         city,
-//         state,
-//         postalCode,
-//         country,
-//         isDefault: form.isDefault,
-//         ...(form.latitude !== null && form.longitude !== null
-//           ? { latitude: form.latitude, longitude: form.longitude }
-//           : {}),
-//       }).unwrap();
-//       toast.success("Address added");
+//       if (editingId) {
+//         await updateAddress({ addressId: editingId, body }).unwrap();
+//         toast.success("Address updated");
+//       } else {
+//         await addAddress(body).unwrap();
+//         toast.success("Address added");
+//       }
+//       setEditingId(null);
 //       setView("list");
 //     } catch {
 //       // error toast is shown globally in apiSlice
@@ -275,7 +306,7 @@
 //     <Modal
 //       open
 //       onClose={onClose}
-//       title={view === "form" ? "Add new address" : "Manage address"}
+//       title={view === "form" ? (editingId ? "Edit address" : "Add new address") : "Manage address"}
 //       size="md"
 //     >
 //       {view === "list" ? (
@@ -370,6 +401,15 @@
 //                         </div>
 //                       ) : (
 //                         <div className="mt-2 flex gap-4">
+//                           <button
+//                             type="button"
+//                             onClick={() => openEdit(addr)}
+//                             disabled={pendingId !== null}
+//                             className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--ink)] underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+//                           >
+//                             <Pencil size={13} />
+//                             Edit
+//                           </button>
 //                           {!addr.isDefault && (
 //                             <button
 //                               type="button"
@@ -565,18 +605,18 @@
 //           <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
 //             <button
 //               type="button"
-//               onClick={() => setView("list")}
-//               disabled={saving}
+//               onClick={() => { setEditingId(null); setView("list"); }}
+//               disabled={saving || updating}
 //               className={secondaryBtnClass}
 //             >
 //               Cancel
 //             </button>
 //             <button
 //               type="submit"
-//               disabled={saving || resolving}
+//               disabled={saving || updating || resolving}
 //               className={primaryBtnClass}
 //             >
-//               {saving ? "Saving..." : "Save address"}
+//               {saving || updating ? "Saving..." : editingId ? "Update address" : "Save address"}
 //             </button>
 //           </div>
 //         </form>
@@ -584,6 +624,7 @@
 //     </Modal>
 //   );
 // }
+
 
 "use client";
 
@@ -604,7 +645,9 @@ import {
   useUpdateAddressMutation,
   type Address,
 } from "@/redux/api/profileApi";
-import { reverseGeocode } from "@/app/lib/geocode";
+import { forwardGeocode, lookupPincode, reverseGeocode } from "@/app/lib/geocode";
+import { validateAddressLine } from "@/app/lib/addressValidation";
+import StateSelect, { normalizeState } from "@/app/components/ui/StateSelect";
 import LocationPicker from "./LocationPicker"
 
 /* ---------- helpers ---------- */
@@ -710,10 +753,14 @@ export default function ManageAddressModal({
   const [locating, setLocating] = useState(false); // waiting for GPS
   const [resolving, setResolving] = useState(false); // fetching address for pin
   const abortRef = useRef<AbortController | null>(null);
+  // true once the user edits an address field by hand (pin may then be stale)
+  const manualEditRef = useRef(false);
 
   const { data, isLoading, isError, refetch } = useGetAddressesQuery();
   const [addAddress, { isLoading: saving }] = useAddAddressMutation();
   const [updateAddress, { isLoading: updating }] = useUpdateAddressMutation();
+  const [submitting, setSubmitting] = useState(false); // covers geocoding + request
+  const submitLock = useRef(false); // blocks double-clicks before state re-renders
   const [deleteAddress] = useDeleteAddressMutation();
 
   // Default address first
@@ -723,11 +770,17 @@ export default function ManageAddressModal({
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+  const ADDRESS_KEYS: (keyof FormState)[] = [
+    "line1", "line2", "city", "state", "postalCode", "country",
+  ];
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
+    if (ADDRESS_KEYS.includes(key)) manualEditRef.current = true;
     setForm((f) => ({ ...f, [key]: value }));
+  };
 
   function openForm() {
     // First address is made default automatically
+    manualEditRef.current = false;
     setEditingId(null);
     setForm(emptyForm(addresses.length === 0));
     setView("form");
@@ -736,6 +789,7 @@ export default function ManageAddressModal({
   // Edit an existing address: same form, pre-filled
   function openEdit(addr: Address) {
     if (!addr.id) return;
+    manualEditRef.current = false;
     setEditingId(addr.id);
     setForm({
       label: addr.label ?? "",
@@ -756,6 +810,7 @@ export default function ManageAddressModal({
   async function applyLocation(lat: number, lng: number) {
     const latitude = round6(lat);
     const longitude = round6(lng);
+    manualEditRef.current = false;
     setForm((f) => ({ ...f, latitude, longitude }));
 
     abortRef.current?.abort();
@@ -809,6 +864,27 @@ export default function ManageAddressModal({
     );
   }
 
+  // Typing a valid 6-digit Indian PIN fills City and State automatically
+  const pinAbortRef = useRef<AbortController | null>(null);
+  function handlePostalChange(raw: string) {
+    const v = raw.replace(/[^\dA-Za-z -]/g, "").slice(0, 10);
+    set("postalCode", v);
+    pinAbortRef.current?.abort();
+    if (form.country.trim().toLowerCase() !== "india" || !/^[1-9]\d{5}$/.test(v)) return;
+    const ctrl = new AbortController();
+    pinAbortRef.current = ctrl;
+    lookupPincode(v, ctrl.signal)
+      .then((r) => {
+        if (!r || ctrl.signal.aborted) return;
+        setForm((f) =>
+          f.postalCode === v
+            ? { ...f, city: r.city || f.city, state: normalizeState(r.state) }
+            : f,
+        );
+      })
+      .catch(() => {}); // offline / unknown PIN: user just fills it in
+  }
+
   async function handleMakeDefault(addr: Address) {
     if (!addr.id) return;
     setPendingId(addr.id);
@@ -841,6 +917,7 @@ export default function ManageAddressModal({
 
   async function handleSave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (submitLock.current) return;
 
     const label = form.label.trim();
     const line1 = form.line1.trim();
@@ -858,6 +935,47 @@ export default function ManageAddressModal({
       return;
     }
 
+    const line1Err = validateAddressLine(line1);
+    if (line1Err) {
+      toast.error(line1Err);
+      return;
+    }
+    const line2Err = form.line2.trim()
+      ? validateAddressLine(form.line2, "Address line 2")
+      : null;
+    if (line2Err) {
+      toast.error(line2Err);
+      return;
+    }
+
+    submitLock.current = true;
+    setSubmitting(true);
+
+    // No pin, or address typed/edited by hand -> look up coordinates from it
+    let latitude = form.latitude;
+    let longitude = form.longitude;
+    if (latitude === null || longitude === null || manualEditRef.current) {
+      try {
+        const hit = await forwardGeocode({
+          line1,
+          line2: form.line2.trim(),
+          city,
+          state,
+          postalCode,
+          country,
+        });
+        if (hit) {
+          latitude = round6(hit.latitude);
+          longitude = round6(hit.longitude);
+        } else if (manualEditRef.current) {
+          latitude = null;
+          longitude = null;
+        }
+      } catch {
+        // geocoder unreachable: keep any existing pin, else save without coords
+      }
+    }
+
     const body = {
       label,
       line1,
@@ -868,8 +986,8 @@ export default function ManageAddressModal({
       postalCode,
       country,
       isDefault: form.isDefault,
-      ...(form.latitude !== null && form.longitude !== null
-        ? { latitude: form.latitude, longitude: form.longitude }
+      ...(latitude !== null && longitude !== null
+        ? { latitude, longitude }
         : {}),
     };
 
@@ -885,6 +1003,9 @@ export default function ManageAddressModal({
       setView("list");
     } catch {
       // error toast is shown globally in apiSlice
+    } finally {
+      submitLock.current = false;
+      setSubmitting(false);
     }
   }
 
@@ -1029,7 +1150,7 @@ export default function ManageAddressModal({
             <button
               type="button"
               onClick={handleUseCurrentLocation}
-              disabled={locating || saving}
+              disabled={locating || saving || submitting}
               className="flex w-full items-center justify-center gap-2 rounded-full border border-[var(--gold)] px-6 py-3 text-[15px] font-semibold text-[var(--gold-bright)] hover:bg-[var(--gold)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <LocateFixed size={18} />
@@ -1135,14 +1256,12 @@ export default function ManageAddressModal({
               <label htmlFor="addr-state" className={labelClass}>
                 State
               </label>
-              <input
-                id="addr-state"
-                value={form.state}
-                onChange={(e) => set("state", e.target.value)}
-                autoComplete="address-level1"
-                required
-                className={inputClass}
-              />
+              <StateSelect
+ id="addr-state"
+ value={form.state}
+ onChange={(v) => set("state", v)}
+ className={inputClass}
+ />
             </div>
             <div>
               <label htmlFor="addr-postal" className={labelClass}>
@@ -1151,12 +1270,7 @@ export default function ManageAddressModal({
               <input
                 id="addr-postal"
                 value={form.postalCode}
-                onChange={(e) =>
-                  set(
-                    "postalCode",
-                    e.target.value.replace(/[^\dA-Za-z -]/g, "").slice(0, 10),
-                  )
-                }
+                onChange={(e) => handlePostalChange(e.target.value)}
                 inputMode="numeric"
                 autoComplete="postal-code"
                 required
@@ -1192,17 +1306,17 @@ export default function ManageAddressModal({
             <button
               type="button"
               onClick={() => { setEditingId(null); setView("list"); }}
-              disabled={saving || updating}
+              disabled={saving || updating || submitting}
               className={secondaryBtnClass}
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={saving || updating || resolving}
+              disabled={saving || updating || submitting || resolving}
               className={primaryBtnClass}
             >
-              {saving || updating ? "Saving..." : editingId ? "Update address" : "Save address"}
+              {saving || updating || submitting ? "Saving..." : editingId ? "Update address" : "Save address"}
             </button>
           </div>
         </form>
