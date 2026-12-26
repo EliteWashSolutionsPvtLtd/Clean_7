@@ -697,6 +697,7 @@ import { toast } from "sonner";
 import BookingShell from "@/app/components/booking/BookingShell";
 import CancelOrderModal from "@/app/components/ui/modals/CancelOrderModal";
 import { PageSkeleton } from "@/app/components/booking/BookingSkeleton";
+import B2bGstCard from "@/app/components/booking/B2bGstCard";
 import { useRequireAuth } from "@/app/hooks/useBookingAuth";
 import { useRazorpay } from "@/app/hooks/useRazorpay";
 import { SLOTS, newIdempotencyKey, rupee } from "@/app/lib/booking";
@@ -1063,6 +1064,14 @@ export default function OrderDetailPage({
               </div>
             )}
           </section>
+
+          {/* B2B GST (saved separately from the booking) */}
+          <B2bGstCard
+            orderId={order.id}
+            orderNumber={order.orderNumber}
+            invoiceReady={invoiceReady}
+            cancelled={order.status === "CANCELLED"}
+          />
 
           {/* Payment Details */}
           <section className={card}>

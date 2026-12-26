@@ -954,6 +954,14 @@ import {
   useGetWalletQuery,
   useValidateCouponMutation,
 } from "@/redux/api/orderApi";
+import B2bGstFields from "@/app/components/booking/B2bGstFields";
+import {
+  loadB2bGstDraft,
+  saveB2bGstDraft,
+  toB2bGstInput,
+  validateB2bGstin,
+} from "@/app/lib/b2bGst";
+import { useSaveB2bGstMutation } from "@/redux/api/b2bGstApi";
 
 type PaymentMethod = "RAZORPAY" | "COD" | "WALLET";
 
@@ -1032,6 +1040,10 @@ export default function CheckoutPage() {
   const [date, setDate] = useState<Date | null>(null);
   const [slot, setSlot] = useState<SlotCode | null>(null);
   const [notes, setNotes] = useState("");
+  const [wantsGst, setWantsGst] = useState(false);
+  const [gstNumber, setGstNumber] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [saveB2bGst] = useSaveB2bGstMutation();
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<{ code: string; discount: number } | null>(
     null,
@@ -1218,7 +1230,28 @@ export default function CheckoutPage() {
   }
 
   /* ----- place order (explicit bookings) ----- */
+  // B2B only: attach the GSTIN to every order of this checkout, after it exists.
+  // Not awaited, so a slow or failed call never holds back a placed order.
+  const attachB2bGst = (orderId: string) => {
+    const gst = loadB2bGstDraft(user?.id);
+    if (!gst) return;
+    let ids = [orderId];
+    try {
+      const all = JSON.parse(sessionStorage.getItem("clean7_order_success_ids") ?? "[]") as string[];
+      if (all.includes(orderId)) ids = all;
+    } catch {
+      /* storage blocked: only the first order is known */
+    }
+    void Promise.all(ids.map((id) => saveB2bGst({ orderId: id, ...gst }).unwrap()))
+      .then(() => saveB2bGstDraft(user?.id, null))
+      .catch(() =>
+        toast.error("Your order is placed, but the GST details weren't saved. Add them from My Orders.", {
+          duration: 10000,
+        }),
+      );
+  };
   const goToSuccess = (orderId: string, orderNumber?: string) => {
+    attachB2bGst(orderId);
     // /order-success only opens for an order placed in this tab (typing the URL does nothing)
     const q = new URLSearchParams({ orderId });
     if (orderNumber) q.set("orderNumber", orderNumber);
@@ -1276,7 +1309,9 @@ export default function CheckoutPage() {
                   ? "Cash on delivery isn't available for this area."
                   : payMethod === "WALLET" && !walletAllowed
                     ? "Your wallet balance doesn't cover this order."
-                    : null;
+                    : wantsGst
+                      ? validateB2bGstin(gstNumber)
+                      : null;
 
   // Edit the cart right here. A changed cart invalidates an applied coupon.
   const editQty = (g: CartGroup, l: CartGroup["lines"][number], qty: number) => {
@@ -1316,6 +1351,8 @@ export default function CheckoutPage() {
     });
     if (!bookings) return toast.error("Couldn't read your cart items. Please refresh and try again.");
     const prefill = { name: user?.name, email: user?.email, contact: user?.phone };
+    // kept apart from the booking payload; sent only after the order is created
+    saveB2bGstDraft(user?.id, wantsGst ? toB2bGstInput(gstNumber, businessName) : null);
 
     if (payMethod === "COD" || payMethod === "WALLET") {
       return void placeOffline(bookings, payMethod);
@@ -1746,6 +1783,29 @@ export default function CheckoutPage() {
                   Buy a voucher
                 </Link>
               </p>
+            )}
+          </section>
+
+          {/* B2B tax invoice (optional) */}
+          <section className={card}>
+            <label className="flex cursor-pointer items-center gap-3 text-[15px] font-medium">
+              <input
+                type="checkbox"
+                checked={wantsGst}
+                onChange={(e) => setWantsGst(e.target.checked)}
+                className="h-4 w-4 accent-[var(--gold)]"
+              />
+              Need B2B Tax Invoice (Add GST)
+            </label>
+            {wantsGst && (
+              <div className="mt-4">
+                <B2bGstFields
+                  gstNumber={gstNumber}
+                  businessName={businessName}
+                  onGstNumber={setGstNumber}
+                  onBusinessName={setBusinessName}
+                />
+              </div>
             )}
           </section>
 
