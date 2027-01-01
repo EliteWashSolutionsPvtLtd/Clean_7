@@ -6,7 +6,11 @@ import { SatoshiFont, WixMadeForDisplayFont } from "@/app/fonts";
 import { Metadata } from "next";
 import { canonicalPath } from "@/app/lib/site-config";
 import ContactForm from "./ContactForm";
-import Link from "next/link";
+import {
+  NearestStoreProvider,
+  StoreLocation,
+  StorePhone,
+} from "./NearestStore";
 
 const SUPPORT_EMAIL = "support@clean7.in";
 const SUPPORT_PHONE = "7078497263";
@@ -105,6 +109,7 @@ export default function ContactPage() {
         className="px-[clamp(20px,5vw,56px)] pb-16 md:pb-24"
       >
         <div className="mx-auto max-w-4xl">
+          <NearestStoreProvider>
           <div className="space-y-12">
             <PolicySection
               id="customer-support"
@@ -125,12 +130,7 @@ export default function ContactPage() {
                   </React.Fragment>,
                   <React.Fragment key="phone">
                     <strong>Phone:</strong>{" "}
-                    <a
-                      href={`tel:${SUPPORT_PHONE}`}
-                      className="text-[var(--gold)] hover:underline"
-                    >
-                      {SUPPORT_PHONE}
-                    </a>
+                    <StorePhone fallback={SUPPORT_PHONE} />
                   </React.Fragment>,
                   <React.Fragment key="hours">
                     <strong>Support hours:</strong> {SUPPORT_HOURS}
@@ -190,30 +190,14 @@ export default function ContactPage() {
             </PolicySection>
 
             <PolicySection id="location" number="5." title="Our Location & Map">
-              <p>
-                <strong>Clean7</strong>
-              </p>
-              <Link
-                href="https://maps.app.goo.gl/SPcse2wkAjbcKxzs5"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-start gap-[12px] mb-[32px] text-[var(--ink-soft)] hover:text-[var(--ink)] transition-colors cursor-pointer"
-              >
-                <p>{BUSINESS_ADDRESS}</p>
-              </Link>
-
-              <div className="mt-6 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-sm">
-                <iframe
-                  title="Clean7 location on Google Maps"
-                  src={GOOGLE_MAPS_EMBED_URL}
-                  className="aspect-[16/10] min-h-[260px] w-full border-0 sm:min-h-[340px] md:min-h-[400px]"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  allowFullScreen
-                />
-              </div>
+              <StoreLocation
+                fallbackAddress={BUSINESS_ADDRESS}
+                fallbackLink="https://maps.app.goo.gl/SPcse2wkAjbcKxzs5"
+                fallbackMap={GOOGLE_MAPS_EMBED_URL}
+              />
             </PolicySection>
           </div>
+          </NearestStoreProvider>
         </div>
       </Container>
 

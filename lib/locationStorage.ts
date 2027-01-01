@@ -19,3 +19,23 @@ export function saveLocalAddresses(list: LocalAddress[]) {
     /* storage full / blocked — ignore */
   }
 }
+
+const SELECTED_KEY = "clean7_selected_address";
+
+/** The address the user picked by hand — kept so a reload doesn't replace it. */
+export function loadSelectedId(): string | null {
+  try {
+    return localStorage.getItem(SELECTED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedId(id: string | null) {
+  try {
+    if (id && id !== "current") localStorage.setItem(SELECTED_KEY, id);
+    else localStorage.removeItem(SELECTED_KEY);
+  } catch {
+    /* storage full / blocked — ignore */
+  }
+}

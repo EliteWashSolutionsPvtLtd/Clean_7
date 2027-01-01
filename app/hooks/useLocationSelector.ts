@@ -24,7 +24,11 @@ import {
   type LocalAddress,
   type NewLocalAddress,
 } from "@/redux/slices/locationSlice";
-import { loadLocalAddresses } from "@/lib//locationStorage";
+import {
+  loadLocalAddresses,
+  loadSelectedId,
+  saveSelectedId
+} from "@/lib//locationStorage";
 import { reverseGeocode } from "@/app/lib/geocode";
 import { isSameLocationOrAddress } from "@/app/lib/addressUtils";
 
@@ -214,9 +218,10 @@ export function useLocationSelector() {
   }, [locations, selectedId]);
 
   // Latest values for async callbacks
-  const latest = useRef({ isAuthenticated, localAddresses, savedCount, selectedId });
+  const savedIds = locations.map((l) => l.id).filter((id) => id !== "current");
+  const latest = useRef({ isAuthenticated, localAddresses, savedCount, savedIds, selectedId });
   useEffect(() => {
-    latest.current = { isAuthenticated, localAddresses, savedCount, selectedId };
+    latest.current = { isAuthenticated, localAddresses, savedCount, savedIds, selectedId };
   });
 
   /* ----- serviceability ----- */
@@ -260,6 +265,7 @@ export function useLocationSelector() {
         return;
       }
 
+      if (userInitiated) saveSelectedId(null);
       detectingRef.current = true;
       setDetecting(true);
       lastDetectAt.current = Date.now();
@@ -377,6 +383,13 @@ export function useLocationSelector() {
     if (!hydrated || !authHydrated || addressesLoading || initDone) return;
     dispatch(markLocationInit());
 
+    // an address picked by hand wins over the detected location
+    const picked = loadSelectedId();
+    if (picked && latest.current.savedIds.includes(picked)) {
+      dispatch(setSelectedId(picked));
+      return;
+    }
+
     void (async () => {
       const permission = await getPermissionState();
       const hasSaved = latest.current.savedCount > 0;
@@ -415,6 +428,7 @@ export function useLocationSelector() {
   const handleSelectLocation = useCallback(
     (id: string | null) => {
       dispatch(setSelectedId(id));
+      saveSelectedId(id);
       setModalOpen(false);
     },
     [dispatch],
@@ -443,6 +457,7 @@ export function useLocationSelector() {
         const id = created?.data?.id;
         if (id) {
           dispatch(setSelectedId(id));
+          saveSelectedId(id);
           dispatch(setDetected(null));
         }
         return;
@@ -452,12 +467,14 @@ export function useLocationSelector() {
       );
       if (dup) {
         dispatch(setSelectedId(dup.id));
+        saveSelectedId(dup.id);
         toast("This address is already saved");
         return;
       }
       const action = addLocalAddress(body);
       dispatch(action);
       dispatch(setSelectedId(action.payload.id));
+      saveSelectedId(action.payload.id);
       dispatch(setDetected(null));
     },
     [addAddressApi, dispatch],
