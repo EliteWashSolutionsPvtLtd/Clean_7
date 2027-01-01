@@ -1,4 +1,4 @@
-// "use client";
+    // "use client";
 // import { useState, useRef, useEffect } from "react";
 // import Image from "next/image";
 // import Link from "next/link";
@@ -582,7 +582,7 @@
 
 
 "use client";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -605,110 +605,178 @@ import {
   CalendarDays,
 } from "lucide-react";
 import styles from "./page.module.css";
+import {
+  useGetStoresQuery,
+  type Store,
+  type StoresArgs,
+} from "@/redux/api/storeApi";
 
-const stores = [
-  {
-    id: 1,
-    name: "Clean7 Meerut",
-    city: "Meerut",
-    pincode: "250002",
-    services: ["Laundry", "Car Wash", "House Help"],
-    status: "OPEN NOW",
-    statusColor: "green",
-    rating: 4.8,
-    reviews: 238,
-    tags: ["Laundry", "Car Wash", "Home Care"],
-    address: "NH 58 Rohta Bypass Flyover Service Road Khadoli, Meerut",
-    distance: 2.3,
-    radius: "Serving 8 km radius",
-    pickupTime: "30-45 mins",
-    readyWithin: "24 hrs",
-    todaySlots: [
-      { label: "M", active: true },
-      { label: "A", active: true },
-      { label: "E", active: true },
-    ],
-    features: ["Free Pickup", "Express Service", "Verified Store"],
-    openHours: "8:00 AM - 8:00 PM",
-  },
-];
+const ANY_CITY = "All Cities";
+const FALLBACK_PHONE = "7078497263";
+const FALLBACK_IMAGE = "/images/franchise/store.png";
+
+const availabilityParams: Record<string, StoresArgs["availability"]> = {
+  "Any Time": undefined,
+  "Open Now": "open",
+  Morning: "morning",
+  Afternoon: "afternoon",
+  Evening: "evening",
+};
+
+const distanceLimits: Record<string, number | undefined> = {
+  "Within 5 km": 5,
+  "Within 10 km": 10,
+  "Within 20 km": 20,
+  Anywhere: undefined,
+};
+
+/** Unique values, ignoring case, in alphabetical order. */
+const unique = (values: string[]) =>
+  [...new Map(values.filter(Boolean).map((v) => [v.toLowerCase(), v])).values()].sort(
+    (a, b) => a.localeCompare(b),
+  );
+
+// numbers can contain spaces, e.g. "73792 56738"
+const telFor = (store: Store) =>
+  `tel:${(store.phone || store.phoneNumber || FALLBACK_PHONE).replace(/[^\d+]/g, "")}`;
+
+const servicesOf = (store: Store) => store.services ?? store.tags ?? [];
+
+const hasService = (store: Store, service: string) =>
+  servicesOf(store).some((s) => s.toLowerCase() === service.toLowerCase());
+
+// directionsUrl is "" for stores without coordinates → search by address instead
+const directionsFor = (store: Store) =>
+  store.directionsUrl ||
+  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.name}, ${store.address}`)}`;
+
+// lower case with single spaces, so "civil line" matches "Civil  line"
+const normalise = (value: string) =>
+  value.toLowerCase().replace(/\s+/g, " ").trim();
+
+// same fields the API's `search` covers: name, city, state, address, pincode
+const matchesSearch = (store: Store, term: string) =>
+  [store.name, store.city, store.state, store.address, store.postalCode].some(
+    (field) => normalise(field ?? "").includes(term),
+  );
+
+const matchesAvailability = (
+  store: Store,
+  availability: StoresArgs["availability"],
+) => {
+  if (!availability) return true;
+  if (availability === "open") return store.status === "OPEN NOW";
+  const label = availability[0].toUpperCase(); // M, A or E
+  return !!store.todaySlots?.some((s) => s.label === label && s.active);
+};
 
 export default function StoresPage() {
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [selectedCity, setSelectedCity] = useState("All Cities");
+  const [selectedCity, setSelectedCity] = useState(ANY_CITY);
   const [selectedServices, setSelectedServices] = useState<string[]>([]);
   const [selectedAvailability, setSelectedAvailability] = useState("Any Time");
   const [selectedDistance, setSelectedDistance] = useState("Anywhere");
   const [selectedSort, setSelectedSort] = useState("Nearest");
   const [searchQuery, setSearchQuery] = useState("");
 
-  const cities = [
-    "All Cities",
-    "Meerut",
-    "Noida",
-    "Indirapuram",
-    "Ghaziabad",
-    "Delhi",
-    "Gurgaon",
-  ];
-  const servicesList = ["Laundry", "Car Wash", "House Help"];
-  const distances = ["Within 5 km", "Within 10 km", "Within 20 km", "Anywhere"];
-  const distanceLimits: Record<string, number> = {
-    "Within 5 km": 5,
-    "Within 10 km": 10,
-    "Within 20 km": 20,
-    Anywhere: Infinity,
+  // Visitor's coordinates, for distance and "nearest" sorting
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationFailed, setLocationFailed] = useState(false);
+
+  const locate = useCallback(() => {
+    if (!navigator.geolocation) {
+      queueMicrotask(() => setLocationFailed(true));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: c }) => {
+        setCoords({ lat: c.latitude, lng: c.longitude });
+        setLocationFailed(false);
+      },
+      () => setLocationFailed(true),
+      { timeout: 10000, maximumAge: 60000 },
+    );
+  }, []);
+
+  useEffect(() => {
+    locate();
+  }, [locate]);
+
+  // Wait for a pause in typing before calling the API
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(searchQuery.trim()), 400);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
+
+  const maxDistanceKm = distanceLimits[selectedDistance];
+  const query: StoresArgs = {
+    city: selectedCity === ANY_CITY ? undefined : selectedCity,
+    // the API takes one service; the rest are matched below
+    service: selectedServices[0],
+    availability: availabilityParams[selectedAvailability],
+    search: search || undefined,
+    sort:
+      selectedSort === "Highest Rated"
+        ? "rating"
+        : selectedSort === "Nearest" && coords
+          ? "nearest"
+          : undefined,
+    ...(coords && { ...coords, maxDistanceKm }),
   };
 
-  const filteredStores = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const limit = distanceLimits[selectedDistance] ?? Infinity;
-    const result = stores.filter((store) => {
-      if (selectedCity !== "All Cities" && store.city !== selectedCity)
-        return false;
-      if (
-        selectedServices.length &&
-        !selectedServices.every((s) => store.services.includes(s))
-      )
-        return false;
-      if (selectedAvailability === "Open Now" && store.status !== "OPEN NOW")
-        return false;
-      if (store.distance > limit) return false;
-      if (
-        q &&
-        ![store.name, store.city, store.pincode, store.address].some((f) =>
-          f.toLowerCase().includes(q),
-        )
-      )
-        return false;
-      return true;
-    });
-    return [...result].sort((a, b) => {
-      if (selectedSort === "Highest Rated") return b.rating - a.rating;
-      if (selectedSort === "Most Reviewed") return b.reviews - a.reviews;
-      return a.distance - b.distance;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    searchQuery,
-    selectedCity,
-    selectedServices,
-    selectedAvailability,
-    selectedDistance,
-    selectedSort,
-  ]);
+  // currentData (not data) so the previous filter's stores are never shown
+  const { currentData, isFetching, isError, refetch } = useGetStoresQuery(query);
+  // Unfiltered list: fills the City and Service dropdowns
+  const { data: allStores = [] } = useGetStoresQuery();
+
+  const cities = [ANY_CITY, ...unique(allStores.map((s) => s.city))];
+  const servicesList = unique(allStores.flatMap(servicesOf));
+  const distances = Object.keys(distanceLimits);
+  // The API has no "most reviewed" sort, so offer it only if counts are returned
+  const sorts = allStores.some((s) => (s.reviews ?? 0) > 0)
+    ? ["Nearest", "Highest Rated", "Most Reviewed"]
+    : ["Nearest", "Highest Rated"];
+
+  // Every selected filter is also checked here, so a card that doesn't match
+  // is never shown
+  const filteredStores = (currentData ?? []).filter(
+    (store) =>
+      (selectedCity === ANY_CITY ||
+        store.city.toLowerCase() === selectedCity.toLowerCase()) &&
+      selectedServices.every((s) => hasService(store, s)) &&
+      matchesSearch(store, normalise(searchQuery)) &&
+      matchesAvailability(store, availabilityParams[selectedAvailability]) &&
+      (maxDistanceKm === undefined ||
+        (store.distance != null && store.distance <= maxDistanceKm)),
+  );
+  if (selectedSort === "Nearest") {
+    // stores without a distance go last
+    filteredStores.sort(
+      (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || 0,
+    );
+  } else if (selectedSort === "Highest Rated") {
+    filteredStores.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+  } else if (selectedSort === "Most Reviewed") {
+    filteredStores.sort((a, b) => (b.reviews ?? 0) - (a.reviews ?? 0));
+  }
+
+  const needsLocation =
+    !coords &&
+    locationFailed &&
+    (maxDistanceKm !== undefined || selectedSort === "Nearest");
 
   const clearAll = () => {
-    setSelectedCity("All Cities");
+    setSelectedCity(ANY_CITY);
     setSelectedServices([]);
     setSelectedAvailability("Any Time");
     setSelectedDistance("Anywhere");
     setSelectedSort("Nearest");
     setSearchQuery("");
+    setSearch("");
     setActiveModal(null);
   };
-  const sorts = ["Nearest", "Highest Rated", "Most Reviewed"];
 
   const toggleService = (service: string) => {
     setSelectedServices((prev) =>
@@ -862,7 +930,7 @@ export default function StoresPage() {
         </div>
         {activeModal === "availability" && (
           <div className={styles.filterDropdown}>
-            {["Open Now", "Any Time"].map((avail) => (
+            {Object.keys(availabilityParams).map((avail) => (
               <div
                 key={avail}
                 className={`${styles.dropdownOption} ${selectedAvailability === avail ? styles.dropdownOptionActive : ""}`}
@@ -913,6 +981,7 @@ export default function StoresPage() {
                 className={`${styles.dropdownOption} ${selectedDistance === distance ? styles.dropdownOptionActive : ""}`}
                 onClick={() => {
                   setSelectedDistance(distance);
+                  if (!coords) locate();
                   setActiveModal(null);
                 }}
               >
@@ -956,6 +1025,7 @@ export default function StoresPage() {
                 className={`${styles.dropdownOption} ${selectedSort === sort ? styles.dropdownOptionActive : ""}`}
                 onClick={() => {
                   setSelectedSort(sort);
+                  if (sort === "Nearest" && !coords) locate();
                   setActiveModal(null);
                 }}
               >
@@ -1037,10 +1107,18 @@ export default function StoresPage() {
           transition={{ duration: 0.5, delay: 0.4 }}
           className={styles.listHeader}
         >
-          <div className={styles.showingText}>
-            Showing{" "}
-            <span className={styles.highlightText}>{filteredStores.length}</span>{" "}
-            Store{filteredStores.length !== 1 ? "s" : ""}
+          <div className={styles.showingText} aria-live="polite">
+            {isFetching ? (
+              "Loading stores…"
+            ) : isError ? (
+              "Stores unavailable"
+            ) : (
+              <>
+                Showing{" "}
+                <span className={styles.highlightText}>{filteredStores.length}</span>{" "}
+                Store{filteredStores.length !== 1 ? "s" : ""}
+              </>
+            )}
           </div>
           <button type="button" className={styles.clearAllBtn} onClick={clearAll}>
             <RotateCw size={14} /> Clear All
@@ -1054,7 +1132,25 @@ export default function StoresPage() {
           transition={{ duration: 0.5, delay: 0.6 }}
           className={styles.grid}
         >
-          {filteredStores.length === 0 && (
+          {needsLocation && (
+            <div style={{ gridColumn: "1 / -1", opacity: 0.7, fontSize: "0.9rem" }}>
+              Allow location access to{" "}
+              {maxDistanceKm === undefined ? "sort" : "filter"} stores by
+              distance.{" "}
+              <button type="button" onClick={locate} style={{ textDecoration: "underline" }}>
+                Try again
+              </button>
+            </div>
+          )}
+          {isError && !isFetching && (
+            <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "48px 16px", opacity: 0.7 }}>
+              We couldn&apos;t load stores.{" "}
+              <button type="button" onClick={refetch} style={{ textDecoration: "underline" }}>
+                Try again
+              </button>
+            </div>
+          )}
+          {!isError && !isFetching && filteredStores.length === 0 && (
             <div style={{ gridColumn: "1 / -1", textAlign: "center", padding: "48px 16px", opacity: 0.7 }}>
               No stores match your filters.{" "}
               <button type="button" onClick={clearAll} style={{ textDecoration: "underline" }}>
@@ -1062,21 +1158,24 @@ export default function StoresPage() {
               </button>
             </div>
           )}
-          {filteredStores.map((store) => (
+          {!isError && filteredStores.map((store) => (
             <div key={store.id} className={styles.card}>
               {/* Card Image Wrapper */}
               <div className={styles.cardImageWrapper}>
-                <div
-                  className={`${styles.statusBadge} ${
-                    store.statusColor === "green"
-                      ? styles.statusGreen
-                      : styles.statusRed
-                  }`}
-                >
-                  {store.status}
-                </div>
+                {store.status && (
+                  <div
+                    className={`${styles.statusBadge} ${
+                      store.statusColor === "green"
+                        ? styles.statusGreen
+                        : styles.statusRed
+                    }`}
+                  >
+                    {store.status}
+                  </div>
+                )}
                 <Image
-                  src="/images/franchise/store.png"
+                  src={store.imageUrl || FALLBACK_IMAGE}
+                  unoptimized={!!store.imageUrl?.startsWith("http")}
                   alt={store.name}
                   fill
                   className={styles.cardImage}
@@ -1092,21 +1191,25 @@ export default function StoresPage() {
                   </button>
                 </div>
 
-                <div className={styles.ratingRow}>
-                  <Star
-                    className={styles.starIcon}
-                    size={14}
-                    fill="currentColor"
-                  />
-                  <span className={styles.rating}>{store.rating}</span>
-                  <span className={styles.reviews}>
-                    ({store.reviews} reviews)
-                  </span>
-                </div>
+                {store.rating != null && (
+                  <div className={styles.ratingRow}>
+                    <Star
+                      className={styles.starIcon}
+                      size={14}
+                      fill="currentColor"
+                    />
+                    <span className={styles.rating}>{store.rating}</span>
+                    {!!store.reviews && (
+                      <span className={styles.reviews}>
+                        ({store.reviews} reviews)
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className={styles.tagsRow}>
-                  {store.tags.map((tag, i) => (
-                    <span key={i} className={styles.tag}>
+                  {servicesOf(store).map((tag) => (
+                    <span key={tag} className={styles.tag}>
                       {tag}
                     </span>
                   ))}
@@ -1116,52 +1219,89 @@ export default function StoresPage() {
                   <MapPin className={styles.locIcon} size={16} />
                   <div className={styles.locDetails}>
                     <p className={styles.address}>{store.address}</p>
-                    <p className={styles.distanceInfo}>{store.radius}</p>
+                    <p className={styles.distanceInfo}>
+                      {[
+                        store.distance != null &&
+                          `${store.distance.toFixed(1)} km away`,
+                        store.radius,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
                   </div>
                 </div>
 
+                {store.phone && (
+                  <div className={styles.locationRow}>
+                    <Phone className={styles.locIcon} size={16} />
+                    <a href={telFor(store)} className={styles.address}>
+                      {store.phone}
+                    </a>
+                  </div>
+                )}
+
+                {!!store.features?.length && (
+                  <div className={styles.featuresRow}>
+                    {store.features.map((feature) => (
+                      <span key={feature} className={styles.featureItem}>
+                        <CheckCircle2 size={14} /> {feature}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {/* Time Info Grid */}
-                <div className={styles.timeInfoGrid}>
-                  {store.status === "OPEN NOW" ? (
-                    <>
+                {(!!store.todaySlots?.length ||
+                  store.openHours ||
+                  store.pickupTime ||
+                  store.readyWithin) && (
+                  <div className={styles.timeInfoGrid}>
+                    {store.pickupTime && (
                       <div className={styles.timeInfoItem}>
                         <Clock size={16} className={styles.timeIcon} />
                         <div className={styles.timeInfoContent}>
-                          <span className={styles.timeInfoLabel}>
-                            Pickup in
-                          </span>
+                          <span className={styles.timeInfoLabel}>Pickup in</span>
                           <span className={styles.timeInfoVal}>
                             {store.pickupTime}
                           </span>
                         </div>
                       </div>
+                    )}
+                    {store.readyWithin && (
                       <div className={styles.timeInfoItem}>
                         <CalendarDays size={16} className={styles.timeIcon} />
                         <div className={styles.timeInfoContent}>
-                          <span className={styles.timeInfoLabel}>
-                            Ready within
-                          </span>
+                          <span className={styles.timeInfoLabel}>Ready within</span>
                           <span className={styles.timeInfoVal}>
                             {store.readyWithin}
                           </span>
                         </div>
                       </div>
-                    </>
-                  ) : (
-                    <>
+                    )}
+                    {!!store.todaySlots?.length && (
                       <div className={styles.timeInfoItem}>
                         <CalendarDays size={16} className={styles.timeIcon} />
                         <div className={styles.timeInfoContent}>
                           <span className={styles.timeInfoLabel}>
-                            Ready within
+                            Today&apos;s slots
                           </span>
-                          <span className={styles.timeInfoVal}>
-                            {store.readyWithin}
-                          </span>
+                          <div className={styles.slotsRow}>
+                            {store.todaySlots.map((slot) => (
+                              <span
+                                key={slot.label}
+                                title={slot.active ? "Available" : "Unavailable"}
+                                className={`${styles.slotDot} ${slot.active ? styles.slotActive : styles.slotInactive}`}
+                              >
+                                {slot.label}
+                              </span>
+                            ))}
+                          </div>
                         </div>
                       </div>
-
+                    )}
+                    {store.openHours && (
                       <div className={styles.timeInfoItem}>
+                        <Clock size={16} className={styles.timeIcon} />
                         <div className={styles.timeInfoContent}>
                           <span className={styles.timeInfoLabel}>Open</span>
                           <span className={styles.timeInfoVal}>
@@ -1169,9 +1309,9 @@ export default function StoresPage() {
                           </span>
                         </div>
                       </div>
-                    </>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Actions Row */}
                 <div className={styles.actionsRow}>
@@ -1195,7 +1335,7 @@ export default function StoresPage() {
                     </svg>
                   </Link>
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.name}, ${store.address}`)}`}
+                    href={directionsFor(store)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={styles.btnOutline}
@@ -1209,7 +1349,7 @@ export default function StoresPage() {
                     <Navigation size={14} /> Get Directions
                   </a>
                   <a
-                    href="tel:7078497263"
+                    href={telFor(store)}
                     className={styles.btnOutline}
                     style={{
                       textDecoration: "none",

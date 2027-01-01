@@ -150,6 +150,9 @@ export const ENDPOINTS = {
   CATALOG_SERVICES: "/catalog/services",
   BRANCH_SERVICEABILITY: "/branches/serviceability",
 
+  // ---------- Stores (public) ----------
+  STORES: "/stores",
+
   // ---------- Reviews (public list / get) ----------
   REVIEWS: "/reviews",
 

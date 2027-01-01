@@ -112,8 +112,9 @@ const rawBaseQuery = fetchBaseQuery({
   // Every request carries the token (state first, localStorage as fallback
   // for requests fired before the session is hydrated)
   prepareHeaders: (headers, { getState, endpoint }) => {
-    // Logout is sent without the auth header (same as the mobile app)
-    if (endpoint === "logout") return headers;
+    // Logout is sent without the auth header (same as the mobile app);
+    // the stores list is a public API that must not receive the token
+    if (endpoint === "logout" || endpoint === "getStores") return headers;
     const token =
       (getState() as { auth: AuthState }).auth.token ?? loadAuth()?.token;
     if (token) headers.set("authorization", `Bearer ${token}`);
